@@ -1,0 +1,617 @@
+(function (root, factory) {
+    if (typeof define === 'function' && define.amd) {
+        // AMD
+        define(['opentype.js'], factory);
+    } else if (typeof module === 'object' && module.exports) {
+        // CommonJS
+        module.exports = factory(require('opentype.js'));
+    } else {
+        // Browser globals
+        // If opentype is available as root.opentype
+        root.DigitGrouper = factory(root.opentype);
+    }
+}(typeof self !== 'undefined' ? self : this, function (opentype) {
+
+    /**
+     * Patches the font to add digit grouping GPOS rules.
+     * @param {ArrayBuffer} arrayBuffer - The input font buffer.
+     * @returns {ArrayBuffer} - The patched font buffer.
+     */
+    function patchFont(arrayBuffer) {
+        if (!opentype) throw new Error("opentype.js is required");
+        const font = opentype.parse(arrayBuffer);
+
+        const digits = ['0', '1', '2', '3', '4', '5', '6', '7', '8', '9'];
+        const digitGlyphIds = digits.map(d => font.charToGlyph(d).index).sort((a, b) => a - b);
+
+        let scripts = [];
+        let features = [];
+        let lookups = [];
+
+        if (font.tables.gpos) {
+            if (font.tables.gpos.scripts) scripts = JSON.parse(JSON.stringify(font.tables.gpos.scripts));
+            if (font.tables.gpos.features) features = JSON.parse(JSON.stringify(font.tables.gpos.features));
+            if (font.tables.gpos.lookups) lookups = JSON.parse(JSON.stringify(font.tables.gpos.lookups));
+        } else {
+            scripts = [{
+                tag: 'latn',
+                script: {
+                    defaultLangSys: { requiredFeatureIndex: 0xffff, featureIndexes: [] },
+                    langSysRecords: []
+                }
+            }];
+        }
+
+        const shiftAmount = 200;
+        const shiftLeftLookupIndex = lookups.length;
+        lookups.push({
+            lookupType: 1,
+            lookupFlag: 0,
+            subtables: [{
+                posFormat: 1,
+                coverage: { format: 1, glyphs: digitGlyphIds },
+                valueFormat: 1,
+                value: { xPlacement: -shiftAmount }
+            }]
+        });
+
+        const shiftRightLookupIndex = lookups.length;
+        lookups.push({
+            lookupType: 1,
+            lookupFlag: 0,
+            subtables: [{
+                posFormat: 1,
+                coverage: { format: 1, glyphs: digitGlyphIds },
+                valueFormat: 1,
+                value: { xPlacement: shiftAmount }
+            }]
+        });
+
+        const refinedChainRules = [];
+        for (let n = 3; n <= 18; n += 3) {
+             refinedChainRules.push({
+                backtrack: [],
+                input: [1, 1],
+                lookahead: Array(n - 1).fill(1).concat([0]),
+                lookupRecords: [
+                    { sequenceIndex: 0, lookupListIndex: shiftLeftLookupIndex },
+                    { sequenceIndex: 1, lookupListIndex: shiftRightLookupIndex }
+                ]
+            });
+        }
+
+        const classDef = {
+            format: 2,
+            ranges: rangesFromGlyphs(digitGlyphIds, 1)
+        };
+
+        const chainLookupIndex = lookups.length;
+        lookups.push({
+            lookupType: 8,
+            lookupFlag: 0,
+            subtables: [{
+                posFormat: 2,
+                coverage: { format: 1, glyphs: digitGlyphIds },
+                backtrackClassDef: { format: 2, ranges: [] },
+                inputClassDef: classDef,
+                lookaheadClassDef: classDef,
+                chainPosClassSet: [
+                    null,
+                    {
+                        chainPosClassRule: refinedChainRules
+                    }
+                ]
+            }]
+        });
+
+        let calt = features.find(f => f.tag === 'calt');
+        if (!calt) {
+            calt = { tag: 'calt', feature: { featureParams: 0, lookupListIndexes: [] } };
+            features.push(calt);
+            scripts.forEach(s => {
+                if (s.tag === 'latn' && s.script.defaultLangSys) {
+                    const idx = features.indexOf(calt);
+                    if (!s.script.defaultLangSys.featureIndexes.includes(idx)) {
+                        s.script.defaultLangSys.featureIndexes.push(idx);
+                    }
+                }
+            });
+        }
+        calt.feature.lookupListIndexes.push(chainLookupIndex);
+
+        let gposData;
+        try {
+            gposData = writeGPOS(scripts, features, lookups);
+        } catch (e) {
+            console.warn("Failed to merge existing GPOS. Overwriting.", e);
+            const cleanScripts = [{
+                tag: 'latn',
+                script: {
+                    defaultLangSys: { requiredFeatureIndex: 0xffff, featureIndexes: [0] },
+                    langSysRecords: []
+                }
+            }];
+            const cleanFeatures = [{
+                tag: 'calt',
+                feature: { featureParams: 0, lookupListIndexes: [2] }
+            }];
+            const cleanLookups = [
+                lookups[shiftLeftLookupIndex],
+                lookups[shiftRightLookupIndex],
+                lookups[chainLookupIndex]
+            ];
+
+            cleanLookups[2].subtables[0].chainPosClassSet[1].chainPosClassRule.forEach(rule => {
+                 rule.lookupRecords.forEach(rec => {
+                     if (rec.lookupListIndex === shiftLeftLookupIndex) rec.lookupListIndex = 0;
+                     if (rec.lookupListIndex === shiftRightLookupIndex) rec.lookupListIndex = 1;
+                 });
+            });
+
+            gposData = writeGPOS(cleanScripts, cleanFeatures, cleanLookups);
+        }
+
+        delete font.tables.gpos;
+        const fontBuffer = font.toArrayBuffer();
+
+        return injectTable(fontBuffer, 'GPOS', gposData);
+    }
+
+    function rangesFromGlyphs(glyphs, classId) {
+        const ranges = [];
+        if (glyphs.length === 0) return ranges;
+        let start = glyphs[0];
+        let end = glyphs[0];
+        for (let i = 1; i < glyphs.length; i++) {
+            if (glyphs[i] === end + 1) {
+                end = glyphs[i];
+            } else {
+                ranges.push({ start: start, end: end, classId: classId });
+                start = glyphs[i];
+                end = glyphs[i];
+            }
+        }
+        ranges.push({ start: start, end: end, classId: classId });
+        return ranges;
+    }
+
+    function injectTable(buffer, tag, tableData) {
+        const data = new Uint8Array(buffer);
+        const view = new DataView(buffer);
+        const numTables = view.getUint16(4);
+
+        const entries = [];
+        for (let i = 0; i < numTables; i++) {
+            const offset = 12 + i * 16;
+            entries.push({
+                tag: readTag(view, offset),
+                checksum: view.getUint32(offset + 4),
+                offset: view.getUint32(offset + 8),
+                length: view.getUint32(offset + 12)
+            });
+        }
+
+        const checksum = calcChecksum(tableData);
+        entries.push({
+            tag: tag,
+            checksum: checksum,
+            offset: 0,
+            length: tableData.length,
+            data: tableData
+        });
+
+        entries.sort((a, b) => a.tag.localeCompare(b.tag));
+
+        const newNumTables = entries.length;
+        let currentOffset = 12 + 16 * newNumTables;
+
+        entries.forEach(e => {
+            const padding = (4 - (e.length % 4)) % 4;
+            e.paddedLength = e.length + padding;
+            e.newOffset = currentOffset;
+            currentOffset += e.paddedLength;
+        });
+
+        let totalSize = currentOffset;
+
+        const newBuffer = new ArrayBuffer(totalSize);
+        const newView = new DataView(newBuffer);
+        const newBytes = new Uint8Array(newBuffer);
+
+        newView.setUint32(0, view.getUint32(0));
+        newView.setUint16(4, newNumTables);
+        const entrySelector = Math.floor(Math.log2(newNumTables));
+        const searchRange = Math.pow(2, entrySelector) * 16;
+        const rangeShift = newNumTables * 16 - searchRange;
+        newView.setUint16(6, searchRange);
+        newView.setUint16(8, entrySelector);
+        newView.setUint16(10, rangeShift);
+
+        entries.forEach((e, i) => {
+            const dirOffset = 12 + i * 16;
+            writeTag(newView, dirOffset, e.tag);
+            newView.setUint32(dirOffset + 4, e.checksum);
+            newView.setUint32(dirOffset + 8, e.newOffset);
+            newView.setUint32(dirOffset + 12, e.length);
+
+            if (e.data) {
+                newBytes.set(e.data, e.newOffset);
+            } else {
+                const originalData = new Uint8Array(buffer, e.offset, e.length);
+                newBytes.set(originalData, e.newOffset);
+            }
+        });
+
+        return newBuffer;
+    }
+
+    function readTag(view, offset) {
+        let tag = '';
+        for (let i = 0; i < 4; i++) {
+            tag += String.fromCharCode(view.getUint8(offset + i));
+        }
+        return tag;
+    }
+
+    function writeTag(view, offset, tag) {
+        for (let i = 0; i < 4; i++) {
+            view.setUint8(offset + i, tag.charCodeAt(i));
+        }
+    }
+
+    function calcChecksum(data) {
+        let sum = 0;
+        const nlongs = Math.floor(data.length / 4);
+        const view = new DataView(data.buffer, data.byteOffset, data.length);
+
+        for (let i = 0; i < nlongs; i++) {
+            sum = (sum + view.getUint32(i * 4)) >>> 0;
+        }
+
+        const left = data.length % 4;
+        if (left > 0) {
+            let val = 0;
+            for (let i = 0; i < left; i++) {
+                 val = (val << 8) | data[nlongs*4 + i];
+            }
+            val = (val << (8 * (4 - left)));
+            sum = (sum + val) >>> 0;
+        }
+
+        return sum;
+    }
+
+    class BinaryWriter {
+        constructor() {
+            this.data = [];
+            this.offset = 0;
+        }
+
+        addByte(v) { this.data.push(v & 0xFF); this.offset++; }
+        addUShort(v) { this.addByte(v >> 8); this.addByte(v); }
+        addShort(v) { this.addUShort(v); }
+        addULong(v) { this.addUShort(v >> 16); this.addUShort(v); }
+        addBytes(bytes) { bytes.forEach(b => this.addByte(b)); }
+        getData() { return new Uint8Array(this.data); }
+        getPointer() { return this.offset; }
+    }
+
+    function writeGPOS(scripts, features, lookups) {
+        const writer = new BinaryWriter();
+        writer.addULong(0x00010000);
+        const scriptListOffsetPos = writer.getPointer(); writer.addUShort(0);
+        const featureListOffsetPos = writer.getPointer(); writer.addUShort(0);
+        const lookupListOffsetPos = writer.getPointer(); writer.addUShort(0);
+
+        const scriptListOffset = writer.getPointer();
+        writeScriptList(writer, scripts);
+
+        const featureListOffset = writer.getPointer();
+        writeFeatureList(writer, features);
+
+        const lookupListOffset = writer.getPointer();
+        writeLookupList(writer, lookups);
+
+        const data = writer.getData();
+        setUShort(data, scriptListOffsetPos, scriptListOffset);
+        setUShort(data, featureListOffsetPos, featureListOffset);
+        setUShort(data, lookupListOffsetPos, lookupListOffset);
+
+        return data;
+    }
+
+    function setUShort(data, pos, val) {
+        data[pos] = (val >> 8) & 0xFF;
+        data[pos+1] = val & 0xFF;
+    }
+
+    function writeScriptList(writer, scripts) {
+        writer.addUShort(scripts.length);
+        const recordOffsets = [];
+        const start = writer.getPointer();
+        scripts.forEach(s => {
+            for(let i=0; i<4; i++) writer.addByte(s.tag.charCodeAt(i));
+            recordOffsets.push(writer.getPointer());
+            writer.addUShort(0);
+        });
+        scripts.forEach((s, i) => {
+            const offset = writer.getPointer() - start;
+            setUShort(writer.data, recordOffsets[i], offset);
+            writeScriptTable(writer, s.script);
+        });
+    }
+
+    function writeScriptTable(writer, script) {
+        const start = writer.getPointer();
+        let defaultLangSysOffset = 0;
+        const defaultLangSysOffsetPos = writer.getPointer();
+        writer.addUShort(0);
+        writer.addUShort(script.langSysRecords.length);
+        if (script.defaultLangSys) {
+            const offset = writer.getPointer() - start;
+            setUShort(writer.data, defaultLangSysOffsetPos, offset);
+            writeLangSys(writer, script.defaultLangSys);
+        }
+    }
+
+    function writeLangSys(writer, langSys) {
+        writer.addUShort(0);
+        writer.addUShort(langSys.requiredFeatureIndex);
+        writer.addUShort(langSys.featureIndexes.length);
+        langSys.featureIndexes.forEach(idx => writer.addUShort(idx));
+    }
+
+    function writeFeatureList(writer, features) {
+        writer.addUShort(features.length);
+        const recordOffsets = [];
+        const start = writer.getPointer();
+        features.forEach(f => {
+            for(let i=0; i<4; i++) writer.addByte(f.tag.charCodeAt(i));
+            recordOffsets.push(writer.getPointer());
+            writer.addUShort(0);
+        });
+        features.forEach((f, i) => {
+            const offset = writer.getPointer() - start;
+            setUShort(writer.data, recordOffsets[i], offset);
+            writeFeatureTable(writer, f.feature);
+        });
+    }
+
+    function writeFeatureTable(writer, feature) {
+        writer.addUShort(feature.featureParams || 0);
+        writer.addUShort(feature.lookupListIndexes.length);
+        feature.lookupListIndexes.forEach(idx => writer.addUShort(idx));
+    }
+
+    function writeLookupList(writer, lookups) {
+        writer.addUShort(lookups.length);
+        const offsetsPos = [];
+        const start = writer.getPointer();
+        lookups.forEach(() => {
+            offsetsPos.push(writer.getPointer());
+            writer.addUShort(0);
+        });
+        lookups.forEach((l, i) => {
+            const offset = writer.getPointer() - start;
+            setUShort(writer.data, offsetsPos[i], offset);
+            writeLookupTable(writer, l);
+        });
+    }
+
+    function writeLookupTable(writer, lookup) {
+        writer.addUShort(lookup.lookupType);
+        writer.addUShort(lookup.lookupFlag);
+        writer.addUShort(lookup.subtables.length);
+        const offsetsPos = [];
+        const start = writer.getPointer();
+        lookup.subtables.forEach(() => {
+            offsetsPos.push(writer.getPointer());
+            writer.addUShort(0);
+        });
+        lookup.subtables.forEach((st, i) => {
+            const offset = writer.getPointer() - start;
+            setUShort(writer.data, offsetsPos[i], offset);
+            if (lookup.lookupType === 1) writeLookupType1(writer, st);
+            else if (lookup.lookupType === 2) writeLookupType2(writer, st);
+            else if (lookup.lookupType === 8) writeLookupType8(writer, st);
+            else throw new Error("Unsupported lookup type " + lookup.lookupType);
+        });
+    }
+
+    function writeLookupType1(writer, subtable) {
+        if (subtable.posFormat === 1) {
+            writer.addUShort(1);
+            const coverageOffsetPos = writer.getPointer();
+            writer.addUShort(0);
+            writer.addUShort(subtable.valueFormat);
+            writeValueRecord(writer, subtable.value, subtable.valueFormat);
+
+            const start = coverageOffsetPos - 2;
+            const covOffset = writer.getPointer() - start;
+            setUShort(writer.data, coverageOffsetPos, covOffset);
+            writeCoverage(writer, subtable.coverage);
+        } else {
+            throw new Error("Lookup Type 1 Format " + subtable.posFormat + " not implemented");
+        }
+    }
+
+    function writeLookupType2(writer, subtable) {
+        if (subtable.posFormat === 1) {
+            writer.addUShort(1);
+            const start = writer.getPointer() - 2;
+            const covOffsetPos = writer.getPointer(); writer.addUShort(0);
+            writer.addUShort(subtable.valueFormat1);
+            writer.addUShort(subtable.valueFormat2);
+            writer.addUShort(subtable.pairSets.length);
+            const pairSetOffsetsPos = [];
+            subtable.pairSets.forEach(() => {
+                pairSetOffsetsPos.push(writer.getPointer());
+                writer.addUShort(0);
+            });
+            const covOffset = writer.getPointer() - start;
+            setUShort(writer.data, covOffsetPos, covOffset);
+            writeCoverage(writer, subtable.coverage);
+            subtable.pairSets.forEach((pairSet, i) => {
+                 const offset = writer.getPointer() - start;
+                 setUShort(writer.data, pairSetOffsetsPos[i], offset);
+                 writer.addUShort(pairSet.length);
+                 pairSet.forEach(pairValue => {
+                     writer.addUShort(pairValue.secondGlyph);
+                     writeValueRecord(writer, pairValue.value1, subtable.valueFormat1);
+                     writeValueRecord(writer, pairValue.value2, subtable.valueFormat2);
+                 });
+            });
+        } else if (subtable.posFormat === 2) {
+            writer.addUShort(2);
+            const start = writer.getPointer() - 2;
+            const covOffsetPos = writer.getPointer(); writer.addUShort(0);
+            const classDef1OffsetPos = writer.getPointer(); writer.addUShort(0);
+            const classDef2OffsetPos = writer.getPointer(); writer.addUShort(0);
+            writer.addUShort(subtable.class1Count);
+            writer.addUShort(subtable.class2Count);
+            writer.addUShort(subtable.valueFormat1);
+            writer.addUShort(subtable.valueFormat2);
+            subtable.classRecords.forEach(record => {
+                record.forEach(classRecord => {
+                    writeValueRecord(writer, classRecord.value1, subtable.valueFormat1);
+                    writeValueRecord(writer, classRecord.value2, subtable.valueFormat2);
+                });
+            });
+            const covOffset = writer.getPointer() - start;
+            setUShort(writer.data, covOffsetPos, covOffset);
+            writeCoverage(writer, subtable.coverage);
+            const cd1Offset = writer.getPointer() - start;
+            setUShort(writer.data, classDef1OffsetPos, cd1Offset);
+            writeClassDef(writer, subtable.classDef1);
+            const cd2Offset = writer.getPointer() - start;
+            setUShort(writer.data, classDef2OffsetPos, cd2Offset);
+            writeClassDef(writer, subtable.classDef2);
+        } else {
+            throw new Error("Lookup Type 2 Format " + subtable.posFormat + " not implemented");
+        }
+    }
+
+    function writeValueRecord(writer, value, format) {
+        if (!value) value = {};
+        if (format & 0x0001) writer.addShort(value.xPlacement || 0);
+        if (format & 0x0002) writer.addShort(value.yPlacement || 0);
+        if (format & 0x0004) writer.addShort(value.xAdvance || 0);
+        if (format & 0x0008) writer.addShort(value.yAdvance || 0);
+        if (format & 0x0010) writer.addShort(value.xPlaDevice || 0);
+        if (format & 0x0020) writer.addShort(value.yPlaDevice || 0);
+        if (format & 0x0040) writer.addShort(value.xAdvDevice || 0);
+        if (format & 0x0080) writer.addShort(value.yAdvDevice || 0);
+    }
+
+    function writeLookupType8(writer, subtable) {
+        if (subtable.posFormat === 2) {
+             writer.addUShort(2);
+             const start = writer.getPointer() - 2;
+             const covOffsetPos = writer.getPointer(); writer.addUShort(0);
+             const backDefOffsetPos = writer.getPointer(); writer.addUShort(0);
+             const inputDefOffsetPos = writer.getPointer(); writer.addUShort(0);
+             const lookDefOffsetPos = writer.getPointer(); writer.addUShort(0);
+             writer.addUShort(subtable.chainPosClassSet.length);
+             const setOffsetsPos = [];
+             subtable.chainPosClassSet.forEach(() => {
+                 setOffsetsPos.push(writer.getPointer());
+                 writer.addUShort(0);
+             });
+             const covOffset = writer.getPointer() - start;
+             setUShort(writer.data, covOffsetPos, covOffset);
+             writeCoverage(writer, subtable.coverage);
+             const backDefOffset = writer.getPointer() - start;
+             setUShort(writer.data, backDefOffsetPos, backDefOffset);
+             writeClassDef(writer, subtable.backtrackClassDef);
+             const inputDefOffset = writer.getPointer() - start;
+             setUShort(writer.data, inputDefOffsetPos, inputDefOffset);
+             writeClassDef(writer, subtable.inputClassDef);
+             const lookDefOffset = writer.getPointer() - start;
+             setUShort(writer.data, lookDefOffsetPos, lookDefOffset);
+             writeClassDef(writer, subtable.lookaheadClassDef);
+             subtable.chainPosClassSet.forEach((set, i) => {
+                 if (set === null) return;
+                 const offset = writer.getPointer() - start;
+                 setUShort(writer.data, setOffsetsPos[i], offset);
+                 writeChainPosClassSet(writer, set);
+             });
+        } else {
+            throw new Error("Lookup Type 8 Format " + subtable.posFormat + " not implemented");
+        }
+    }
+
+    function writeChainPosClassSet(writer, set) {
+        writer.addUShort(set.chainPosClassRule.length);
+        const offsetsPos = [];
+        const start = writer.getPointer();
+        set.chainPosClassRule.forEach(() => {
+            offsetsPos.push(writer.getPointer());
+            writer.addUShort(0);
+        });
+        set.chainPosClassRule.forEach((rule, i) => {
+            const offset = writer.getPointer() - start;
+            setUShort(writer.data, offsetsPos[i], offset);
+            writeChainPosClassRule(writer, rule);
+        });
+    }
+
+    function writeChainPosClassRule(writer, rule) {
+        if (rule.backtrack) {
+            writer.addUShort(rule.backtrack.length);
+            rule.backtrack.forEach(c => writer.addUShort(c));
+        } else {
+            writer.addUShort(0);
+        }
+        writer.addUShort(rule.input.length);
+        for (let i = 1; i < rule.input.length; i++) {
+            writer.addUShort(rule.input[i]);
+        }
+        writer.addUShort(rule.lookahead.length);
+        rule.lookahead.forEach(c => writer.addUShort(c));
+        writer.addUShort(rule.lookupRecords.length);
+        rule.lookupRecords.forEach(rec => {
+            writer.addUShort(rec.sequenceIndex);
+            writer.addUShort(rec.lookupListIndex);
+        });
+    }
+
+    function writeCoverage(writer, coverage) {
+        if (coverage.format === 1) {
+            writer.addUShort(1);
+            writer.addUShort(coverage.glyphs.length);
+            coverage.glyphs.forEach(g => writer.addUShort(g));
+        } else if (coverage.format === 2) {
+            writer.addUShort(2);
+            writer.addUShort(coverage.ranges.length);
+            coverage.ranges.forEach(r => {
+                writer.addUShort(r.start);
+                writer.addUShort(r.end);
+                writer.addUShort(r.index);
+            });
+        } else {
+            throw new Error("Coverage Format " + coverage.format + " not implemented");
+        }
+    }
+
+    function writeClassDef(writer, classDef) {
+        if (classDef.format === 1) {
+            writer.addUShort(1);
+            writer.addUShort(classDef.startGlyph);
+            writer.addUShort(classDef.classes.length);
+            classDef.classes.forEach(c => writer.addUShort(c));
+        } else if (classDef.format === 2) {
+            writer.addUShort(2);
+            writer.addUShort(classDef.ranges.length);
+            classDef.ranges.forEach(r => {
+                writer.addUShort(r.start);
+                writer.addUShort(r.end);
+                writer.addUShort(r.classId);
+            });
+        } else {
+            throw new Error("ClassDef Format " + classDef.format + " not implemented");
+        }
+    }
+
+    return { patchFont: patchFont };
+
+}));
