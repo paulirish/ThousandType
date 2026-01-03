@@ -28,6 +28,7 @@
         let features = [];
         let lookups = [];
 
+        // Attempt to preserve existing GPOS
         if (font.tables.gpos) {
             if (font.tables.gpos.scripts) scripts = JSON.parse(JSON.stringify(font.tables.gpos.scripts));
             if (font.tables.gpos.features) features = JSON.parse(JSON.stringify(font.tables.gpos.features));
@@ -42,88 +43,105 @@
             }];
         }
 
-        const shiftAmount = 200;
-        const shiftLeftLookupIndex = lookups.length;
-        lookups.push({
-            lookupType: 1,
-            lookupFlag: 0,
-            subtables: [{
-                posFormat: 1,
-                coverage: { format: 1, glyphs: digitGlyphIds },
-                valueFormat: 1,
-                value: { xPlacement: -shiftAmount }
-            }]
-        });
+        const advanceAmount = 400; // Visual gap size
+        const gapLookupIndex = lookups.length;
 
-        const shiftRightLookupIndex = lookups.length;
-        lookups.push({
-            lookupType: 1,
+        // Lookup for adding gap (xAdvance)
+        const gapLookup = {
+            lookupType: 1, // Single Adjustment
             lookupFlag: 0,
             subtables: [{
                 posFormat: 1,
                 coverage: { format: 1, glyphs: digitGlyphIds },
-                valueFormat: 1,
-                value: { xPlacement: shiftAmount }
+                valueFormat: 4, // 4 = xAdvance
+                value: { xAdvance: advanceAmount }
             }]
-        });
+        };
+        lookups.push(gapLookup);
 
         const refinedChainRules = [];
+        // Support groups of 3 (thousands), up to 18 digits.
         for (let n = 3; n <= 18; n += 3) {
              refinedChainRules.push({
                 backtrack: [],
-                input: [1, 1],
+                input: [1, 1], // Match two digits: [D1, D2]
                 lookahead: Array(n - 1).fill(1).concat([0]),
                 lookupRecords: [
-                    { sequenceIndex: 0, lookupListIndex: shiftLeftLookupIndex },
-                    { sequenceIndex: 1, lookupListIndex: shiftRightLookupIndex }
+                    { sequenceIndex: 0, lookupListIndex: gapLookupIndex }
                 ]
             });
         }
 
         const classDef = {
             format: 2,
-            ranges: rangesFromGlyphs(digitGlyphIds, 1)
+            ranges: rangesFromGlyphs(digitGlyphIds, 1) // Digits are Class 1, others Class 0
         };
 
         const chainLookupIndex = lookups.length;
-        lookups.push({
-            lookupType: 8,
+        const chainLookup = {
+            lookupType: 8, // Chaining Contextual Positioning
             lookupFlag: 0,
             subtables: [{
-                posFormat: 2,
+                posFormat: 2, // Class-based
                 coverage: { format: 1, glyphs: digitGlyphIds },
                 backtrackClassDef: { format: 2, ranges: [] },
                 inputClassDef: classDef,
                 lookaheadClassDef: classDef,
                 chainPosClassSet: [
-                    null,
+                    null, // Class 0 (non-digit)
                     {
-                        chainPosClassRule: refinedChainRules
+                        chainPosClassRule: refinedChainRules // Class 1 (digit)
                     }
                 ]
             }]
-        });
+        };
+        lookups.push(chainLookup);
 
-        let calt = features.find(f => f.tag === 'calt');
-        if (!calt) {
-            calt = { tag: 'calt', feature: { featureParams: 0, lookupListIndexes: [] } };
-            features.push(calt);
-            scripts.forEach(s => {
-                if (s.tag === 'latn' && s.script.defaultLangSys) {
-                    const idx = features.indexOf(calt);
-                    if (!s.script.defaultLangSys.featureIndexes.includes(idx)) {
-                        s.script.defaultLangSys.featureIndexes.push(idx);
+        // Feature tag 'dgun'
+        const featureTag = 'dgun';
+        let featureRecord = features.find(f => f.tag === featureTag);
+        let createdFeature = false;
+
+        if (!featureRecord) {
+            featureRecord = { tag: featureTag, feature: { featureParams: 0, lookupListIndexes: [] } };
+            features.push(featureRecord);
+            createdFeature = true;
+        }
+        featureRecord.feature.lookupListIndexes.push(chainLookupIndex);
+
+        // We need to register the feature in LangSys if we created it or if it wasn't there
+        // But if we fail to write GPOS and fallback, we need to redo this on the clean structures.
+        // So let's define a function to add the feature references.
+        function addFeatureToScripts(scriptsList, featureIdx) {
+             scriptsList.forEach(s => {
+                if (s.tag === 'latn') {
+                    if (s.script.defaultLangSys) {
+                        if (!s.script.defaultLangSys.featureIndexes.includes(featureIdx)) {
+                            s.script.defaultLangSys.featureIndexes.push(featureIdx);
+                        }
+                    }
+                    if (s.script.langSysRecords) {
+                         s.script.langSysRecords.forEach(ls => {
+                            if (!ls.langSys.featureIndexes.includes(featureIdx)) {
+                                ls.langSys.featureIndexes.push(featureIdx);
+                            }
+                         });
                     }
                 }
             });
         }
-        calt.feature.lookupListIndexes.push(chainLookupIndex);
+
+        if (createdFeature) {
+            addFeatureToScripts(scripts, features.indexOf(featureRecord));
+        }
 
         let gposData;
         try {
             gposData = writeGPOS(scripts, features, lookups);
         } catch (e) {
-            console.warn("Failed to merge existing GPOS. Overwriting.", e);
+            console.warn("Failed to merge existing GPOS. Overwriting with minimal GPOS.", e);
+
+            // Fallback: Create clean GPOS
             const cleanScripts = [{
                 tag: 'latn',
                 script: {
@@ -131,29 +149,35 @@
                     langSysRecords: []
                 }
             }];
-            const cleanFeatures = [{
-                tag: 'calt',
-                feature: { featureParams: 0, lookupListIndexes: [2] }
-            }];
-            const cleanLookups = [
-                lookups[shiftLeftLookupIndex],
-                lookups[shiftRightLookupIndex],
-                lookups[chainLookupIndex]
-            ];
 
-            cleanLookups[2].subtables[0].chainPosClassSet[1].chainPosClassRule.forEach(rule => {
-                 rule.lookupRecords.forEach(rec => {
-                     if (rec.lookupListIndex === shiftLeftLookupIndex) rec.lookupListIndex = 0;
-                     if (rec.lookupListIndex === shiftRightLookupIndex) rec.lookupListIndex = 1;
-                 });
+            // Re-create features and lookups for the clean table
+            // We only need our gap lookup and chain lookup
+            // Feature 0 will be 'dgun'
+            const cleanFeatures = [{
+                tag: 'dgun',
+                feature: { featureParams: 0, lookupListIndexes: [1] } // Points to chainLookup (index 1)
+            }];
+
+            // Lookups: 0 = gapLookup, 1 = chainLookup
+            // Need to fix lookup indices in rules
+            const cleanGapLookup = JSON.parse(JSON.stringify(gapLookup));
+            const cleanChainLookup = JSON.parse(JSON.stringify(chainLookup));
+
+            // In cleanChainLookup, the rule points to gapLookupIndex.
+            // In clean list, gapLookup is index 0.
+            cleanChainLookup.subtables[0].chainPosClassSet[1].chainPosClassRule.forEach(rule => {
+                rule.lookupRecords.forEach(rec => {
+                    rec.lookupListIndex = 0; // Point to cleanGapLookup
+                });
             });
+
+            const cleanLookups = [cleanGapLookup, cleanChainLookup];
 
             gposData = writeGPOS(cleanScripts, cleanFeatures, cleanLookups);
         }
 
         delete font.tables.gpos;
         const fontBuffer = font.toArrayBuffer();
-
         return injectTable(fontBuffer, 'GPOS', gposData);
     }
 
@@ -192,6 +216,12 @@
         }
 
         const checksum = calcChecksum(tableData);
+
+        const existingIndex = entries.findIndex(e => e.tag === tag);
+        if (existingIndex !== -1) {
+            entries.splice(existingIndex, 1);
+        }
+
         entries.push({
             tag: tag,
             checksum: checksum,
@@ -313,6 +343,8 @@
         writeLookupList(writer, lookups);
 
         const data = writer.getData();
+        const start = 0;
+
         setUShort(data, scriptListOffsetPos, scriptListOffset);
         setUShort(data, featureListOffsetPos, featureListOffset);
         setUShort(data, lookupListOffsetPos, lookupListOffset);
@@ -343,15 +375,28 @@
 
     function writeScriptTable(writer, script) {
         const start = writer.getPointer();
-        let defaultLangSysOffset = 0;
         const defaultLangSysOffsetPos = writer.getPointer();
         writer.addUShort(0);
         writer.addUShort(script.langSysRecords.length);
+
         if (script.defaultLangSys) {
             const offset = writer.getPointer() - start;
             setUShort(writer.data, defaultLangSysOffsetPos, offset);
             writeLangSys(writer, script.defaultLangSys);
         }
+
+        const recordOffsets = [];
+        script.langSysRecords.forEach(ls => {
+             for(let i=0; i<4; i++) writer.addByte(ls.tag.charCodeAt(i));
+             recordOffsets.push(writer.getPointer());
+             writer.addUShort(0);
+        });
+
+        script.langSysRecords.forEach((ls, i) => {
+            const offset = writer.getPointer() - start;
+            setUShort(writer.data, recordOffsets[i], offset);
+            writeLangSys(writer, ls.langSys);
+        });
     }
 
     function writeLangSys(writer, langSys) {
@@ -399,6 +444,9 @@
     }
 
     function writeLookupTable(writer, lookup) {
+        if (![1, 2, 8].includes(lookup.lookupType)) {
+             throw new Error("Unsupported lookup type " + lookup.lookupType);
+        }
         writer.addUShort(lookup.lookupType);
         writer.addUShort(lookup.lookupFlag);
         writer.addUShort(lookup.subtables.length);
@@ -414,7 +462,6 @@
             if (lookup.lookupType === 1) writeLookupType1(writer, st);
             else if (lookup.lookupType === 2) writeLookupType2(writer, st);
             else if (lookup.lookupType === 8) writeLookupType8(writer, st);
-            else throw new Error("Unsupported lookup type " + lookup.lookupType);
         });
     }
 
@@ -436,7 +483,7 @@
     }
 
     function writeLookupType2(writer, subtable) {
-        if (subtable.posFormat === 1) {
+         if (subtable.posFormat === 1) {
             writer.addUShort(1);
             const start = writer.getPointer() - 2;
             const covOffsetPos = writer.getPointer(); writer.addUShort(0);
@@ -493,14 +540,13 @@
 
     function writeValueRecord(writer, value, format) {
         if (!value) value = {};
+        if (format & 0x00F0) {
+             throw new Error("Device tables in ValueRecord not supported");
+        }
         if (format & 0x0001) writer.addShort(value.xPlacement || 0);
         if (format & 0x0002) writer.addShort(value.yPlacement || 0);
         if (format & 0x0004) writer.addShort(value.xAdvance || 0);
         if (format & 0x0008) writer.addShort(value.yAdvance || 0);
-        if (format & 0x0010) writer.addShort(value.xPlaDevice || 0);
-        if (format & 0x0020) writer.addShort(value.yPlaDevice || 0);
-        if (format & 0x0040) writer.addShort(value.xAdvDevice || 0);
-        if (format & 0x0080) writer.addShort(value.yAdvDevice || 0);
     }
 
     function writeLookupType8(writer, subtable) {
