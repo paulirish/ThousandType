@@ -351,9 +351,9 @@
     }
 
     function writeScriptList(writer, scripts) {
+        const start = writer.getPointer();
         writer.addUShort(scripts.length);
         const recordOffsets = [];
-        const start = writer.getPointer();
         scripts.forEach(s => {
             for(let i=0; i<4; i++) writer.addByte(s.tag.charCodeAt(i));
             recordOffsets.push(writer.getPointer());
@@ -402,9 +402,9 @@
     }
 
     function writeFeatureList(writer, features) {
+        const start = writer.getPointer();
         writer.addUShort(features.length);
         const recordOffsets = [];
-        const start = writer.getPointer();
         features.forEach(f => {
             for(let i=0; i<4; i++) writer.addByte(f.tag.charCodeAt(i));
             recordOffsets.push(writer.getPointer());
@@ -424,9 +424,9 @@
     }
 
     function writeLookupList(writer, lookups) {
+        const start = writer.getPointer();
         writer.addUShort(lookups.length);
         const offsetsPos = [];
-        const start = writer.getPointer();
         lookups.forEach(() => {
             offsetsPos.push(writer.getPointer());
             writer.addUShort(0);
@@ -442,11 +442,11 @@
         if (![1, 2, 8].includes(lookup.lookupType)) {
              throw new Error("Unsupported lookup type " + lookup.lookupType);
         }
+        const start = writer.getPointer();
         writer.addUShort(lookup.lookupType);
         writer.addUShort(lookup.lookupFlag);
         writer.addUShort(lookup.subtables.length);
         const offsetsPos = [];
-        const start = writer.getPointer();
         lookup.subtables.forEach(() => {
             offsetsPos.push(writer.getPointer());
             writer.addUShort(0);
@@ -582,9 +582,9 @@
     }
 
     function writeChainPosClassSet(writer, set) {
+        const start = writer.getPointer();
         writer.addUShort(set.chainPosClassRule.length);
         const offsetsPos = [];
-        const start = writer.getPointer();
         set.chainPosClassRule.forEach(() => {
             offsetsPos.push(writer.getPointer());
             writer.addUShort(0);

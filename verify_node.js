@@ -10,6 +10,8 @@ try {
     const patchedBuffer = DigitGrouper.patchFont(arrayBuffer);
     console.log("Font patched. Size:", patchedBuffer.byteLength);
 
+    fs.writeFileSync('sample-patched.otf', Buffer.from(patchedBuffer));
+
     const font = opentype.parse(patchedBuffer);
     console.log("Parsed patched font.");
 
