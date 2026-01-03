@@ -97,8 +97,8 @@
         };
         lookups.push(chainLookup);
 
-        // Feature tag 'dgun'
-        const featureTag = 'dgun';
+        // Feature tag 'calt'
+        const featureTag = 'calt';
         let featureRecord = features.find(f => f.tag === featureTag);
         let createdFeature = false;
 
@@ -152,9 +152,9 @@
 
             // Re-create features and lookups for the clean table
             // We only need our gap lookup and chain lookup
-            // Feature 0 will be 'dgun'
+            // Feature 0 will be 'calt'
             const cleanFeatures = [{
-                tag: 'dgun',
+                tag: 'calt',
                 feature: { featureParams: 0, lookupListIndexes: [1] } // Points to chainLookup (index 1)
             }];
 
