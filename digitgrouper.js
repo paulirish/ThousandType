@@ -109,9 +109,7 @@
         }
         featureRecord.feature.lookupListIndexes.push(chainLookupIndex);
 
-        // We need to register the feature in LangSys if we created it or if it wasn't there
-        // But if we fail to write GPOS and fallback, we need to redo this on the clean structures.
-        // So let's define a function to add the feature references.
+        // Define helper to add feature references
         function addFeatureToScripts(scriptsList, featureIdx) {
              scriptsList.forEach(s => {
                 if (s.tag === 'latn') {
@@ -151,23 +149,18 @@
             }];
 
             // Re-create features and lookups for the clean table
-            // We only need our gap lookup and chain lookup
-            // Feature 0 will be 'dgun'
             const cleanFeatures = [{
                 tag: 'dgun',
                 feature: { featureParams: 0, lookupListIndexes: [1] } // Points to chainLookup (index 1)
             }];
 
-            // Lookups: 0 = gapLookup, 1 = chainLookup
-            // Need to fix lookup indices in rules
             const cleanGapLookup = JSON.parse(JSON.stringify(gapLookup));
             const cleanChainLookup = JSON.parse(JSON.stringify(chainLookup));
 
-            // In cleanChainLookup, the rule points to gapLookupIndex.
-            // In clean list, gapLookup is index 0.
+            // Fix lookup index for cleanChainLookup
             cleanChainLookup.subtables[0].chainPosClassSet[1].chainPosClassRule.forEach(rule => {
                 rule.lookupRecords.forEach(rec => {
-                    rec.lookupListIndex = 0; // Point to cleanGapLookup
+                    rec.lookupListIndex = 0; // cleanGapLookup is at 0
                 });
             });
 
@@ -376,14 +369,8 @@
     function writeScriptTable(writer, script) {
         const start = writer.getPointer();
         const defaultLangSysOffsetPos = writer.getPointer();
-        writer.addUShort(0);
+        writer.addUShort(0); // Placeholder for defaultLangSysOffset
         writer.addUShort(script.langSysRecords.length);
-
-        if (script.defaultLangSys) {
-            const offset = writer.getPointer() - start;
-            setUShort(writer.data, defaultLangSysOffsetPos, offset);
-            writeLangSys(writer, script.defaultLangSys);
-        }
 
         const recordOffsets = [];
         script.langSysRecords.forEach(ls => {
@@ -392,6 +379,14 @@
              writer.addUShort(0);
         });
 
+        // Write defaultLangSys table (if present) AFTER records
+        if (script.defaultLangSys) {
+            const offset = writer.getPointer() - start;
+            setUShort(writer.data, defaultLangSysOffsetPos, offset);
+            writeLangSys(writer, script.defaultLangSys);
+        }
+
+        // Write other LangSys tables
         script.langSysRecords.forEach((ls, i) => {
             const offset = writer.getPointer() - start;
             setUShort(writer.data, recordOffsets[i], offset);
