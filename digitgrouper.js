@@ -21,6 +21,13 @@
 
     /**
      * Patches the font to add digit grouping GPOS rules.
+     *
+     * Note on Canvas Support:
+     * While the patched font contains correct GPOS rules (typically in 'calt'),
+     * the Web Canvas 2D API (ctx.fillText) does not inherit CSS 'font-feature-settings'
+     * from the <canvas> DOM element in many browsers. Standard HTML elements
+     * (textarea, div) will render the grouping correctly via CSS.
+     *
      * @param {ArrayBuffer} arrayBuffer - The input font buffer.
      * @returns {ArrayBuffer} - The patched font buffer.
      */
