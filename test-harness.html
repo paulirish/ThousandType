@@ -38,6 +38,13 @@
 
 <h1>Digit Grouping Test</h1>
 
+<div style="background: #fff4e5; border-left: 5px solid #ffa117; padding: 15px; margin-bottom: 20px;">
+  <strong>Note on Canvas Testing:</strong>
+  In many browsers, the Canvas 2D API does not inherit CSS <code>font-feature-settings</code>.
+  If the grouping works in the <strong>Test Area</strong> (textarea) but fails in the <strong>Canvas</strong> below,
+  it is a browser limitation, not a font error.
+</div>
+
 <label for="choice">Feature:</label>
 <select id="choice">
   <option value="default">Default</option>
@@ -280,6 +287,52 @@ function setupTest() {
         }
       }
       runCanvasTest();
+      runDOMVerification();
+}
+
+async function runDOMVerification() {
+  await document.fonts.ready;
+  const container = document.createElement('div');
+  container.id = 'test-container';
+  container.style.fontSize = '40px';
+  container.style.fontFamily = '"myFont"';
+  document.body.appendChild(container);
+
+  const testText = '123456789 ';
+
+  const spanNormal = document.createElement('span');
+  spanNormal.style.fontFeatureSettings = 'normal';
+  spanNormal.textContent = testText;
+
+  const spanGrouped = document.createElement('span');
+  spanGrouped.style.fontFeatureSettings = '"calt" 1';
+  spanGrouped.textContent = testText;
+
+  container.appendChild(spanNormal);
+  container.appendChild(document.createElement('br'));
+  container.appendChild(spanGrouped);
+
+  const widthNormal = spanNormal.getBoundingClientRect().width;
+  const widthGrouped = spanGrouped.getBoundingClientRect().width;
+
+  const resultsDiv = document.createElement('div');
+  resultsDiv.id = 'dom-verification';
+  resultsDiv.style.marginTop = '20px';
+  resultsDiv.style.padding = '10px';
+  resultsDiv.style.border = '1px solid #000';
+
+  const diff = widthGrouped - widthNormal;
+  const percent = (diff / widthNormal * 100).toFixed(1);
+
+  resultsDiv.innerHTML = `
+    <h3>DOM Measurement Verification (Non-Canvas)</h3>
+    <p>Testing string: <code>${testText}</code></p>
+    <p>Normal Width: <strong id="width-normal">${widthNormal.toFixed(2)}px</strong></p>
+    <p>Grouped Width: <strong id="width-grouped">${widthGrouped.toFixed(2)}px</strong></p>
+    <p>Width Increase: <span id="width-diff" style="color: ${diff > 0 ? 'green' : 'red'}"><strong>${diff.toFixed(2)}px (${percent}%)</strong></span></p>
+    <p>Result: <strong id="verification-result">${diff > 0 ? '✅ PASSED (GPOS active)' : '❌ FAILED (GPOS inactive)'}</strong></p>
+  `;
+  document.body.appendChild(resultsDiv);
 }
 
 init();

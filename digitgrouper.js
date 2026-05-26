@@ -12,14 +12,77 @@
     }
 }(typeof self !== 'undefined' ? self : this, function (opentype) {
 
+    let wawoff2 = null;
+    if (typeof require === 'function') {
+        try {
+            wawoff2 = require('wawoff2');
+        } catch (e) {}
+    }
+
     /**
      * Patches the font to add digit grouping GPOS rules.
+     *
+     * Note on Canvas Support:
+     * While the patched font contains correct GPOS rules (typically in 'calt'),
+     * the Web Canvas 2D API (ctx.fillText) does not inherit CSS 'font-feature-settings'
+     * from the <canvas> DOM element in many browsers. Standard HTML elements
+     * (textarea, div) will render the grouping correctly via CSS.
+     *
      * @param {ArrayBuffer} arrayBuffer - The input font buffer.
      * @returns {ArrayBuffer} - The patched font buffer.
      */
     function patchFont(arrayBuffer) {
         if (!opentype) throw new Error("opentype.js is required");
+
+        const view = new DataView(arrayBuffer);
+        if (view.byteLength >= 4) {
+            const signature = String.fromCharCode(view.getUint8(0), view.getUint8(1), view.getUint8(2), view.getUint8(3));
+            if (signature === 'wOF2') {
+                throw new Error("WOFF2 support requires async processing. Use patchFontAsync instead.");
+            }
+        }
+
         const font = opentype.parse(arrayBuffer);
+
+        // Extract original GPOS lookup blobs for robust merging
+        const gposBuffer = getTableData(arrayBuffer, 'GPOS');
+        const originalLookupBlobs = [];
+        if (gposBuffer) {
+            try {
+                const gposView = new DataView(gposBuffer.buffer, gposBuffer.byteOffset, gposBuffer.byteLength);
+                const scriptListOffset = gposView.getUint16(4);
+                const featureListOffset = gposView.getUint16(6);
+                const lookupListOffset = gposView.getUint16(8);
+                const lookupListStart = lookupListOffset;
+                const lookupCount = gposView.getUint16(lookupListStart);
+                const offsetInfo = [];
+                for (let i = 0; i < lookupCount; i++) {
+                    offsetInfo.push({
+                        index: i,
+                        offset: lookupListStart + gposView.getUint16(lookupListStart + 2 + i * 2)
+                    });
+                }
+                const version = gposView.getUint32(0);
+                const otherOffsets = [scriptListOffset, featureListOffset, gposBuffer.byteLength];
+                if (version === 0x00010001) {
+                    otherOffsets.push(gposView.getUint32(10));
+                }
+
+                const sorted = offsetInfo.slice().sort((a, b) => a.offset - b.offset);
+                for (let i = 0; i < sorted.length; i++) {
+                    let end = gposBuffer.byteLength;
+                    if (i < sorted.length - 1) {
+                        end = sorted[i + 1].offset;
+                    } else {
+                        const following = otherOffsets.filter(o => o > sorted[i].offset).sort((a, b) => a - b);
+                        if (following.length > 0) end = following[0];
+                    }
+                    originalLookupBlobs[sorted[i].index] = gposBuffer.slice(sorted[i].offset, end);
+                }
+            } catch (e) {
+                console.warn("Failed to parse original GPOS for opaque lookup preservation", e);
+            }
+        }
 
         const digits = ['0', '1', '2', '3', '4', '5', '6', '7', '8', '9'];
         const digitGlyphIds = digits.map(d => font.charToGlyph(d).index).sort((a, b) => a - b);
@@ -32,7 +95,15 @@
         if (font.tables.gpos) {
             if (font.tables.gpos.scripts) scripts = JSON.parse(JSON.stringify(font.tables.gpos.scripts));
             if (font.tables.gpos.features) features = JSON.parse(JSON.stringify(font.tables.gpos.features));
-            if (font.tables.gpos.lookups) lookups = JSON.parse(JSON.stringify(font.tables.gpos.lookups));
+            if (font.tables.gpos.lookups) {
+                 lookups = JSON.parse(JSON.stringify(font.tables.gpos.lookups));
+                 // Attach raw bytes to preserve lookups that opentype.js might not support
+                 lookups.forEach((l, i) => {
+                     if (originalLookupBlobs[i]) {
+                         l.rawBytes = originalLookupBlobs[i];
+                     }
+                 });
+            }
         } else {
             scripts = [{
                 tag: 'latn',
@@ -43,7 +114,7 @@
             }];
         }
 
-        const advanceAmount = 400; // Visual gap size
+        const advanceAmount = 500; // Visual gap size
         const gapLookupIndex = lookups.length;
 
         // Lookup for adding gap (xAdvance)
@@ -61,11 +132,12 @@
 
         const refinedChainRules = [];
         // Support groups of 3 (thousands), up to 18 digits.
+        // Rule: Match Digit(Cov) followed by exactly n Digits and then a Non-Digit.
         for (let n = 3; n <= 18; n += 3) {
              refinedChainRules.push({
                 backtrack: [],
-                input: [1, 1], // Match two digits: [D1, D2]
-                lookahead: Array(n - 1).fill(1).concat([0]),
+                input: [1], // Only the coverage glyph
+                lookahead: Array(n).fill(1).concat([0]),
                 lookupRecords: [
                     { sequenceIndex: 0, lookupListIndex: gapLookupIndex }
                 ]
@@ -110,28 +182,24 @@
         featureRecord.feature.lookupListIndexes.push(chainLookupIndex);
 
         // Define helper to add feature references
-        function addFeatureToScripts(scriptsList, featureIdx) {
+        function addFeatureToAllScripts(scriptsList, featureIdx) {
              scriptsList.forEach(s => {
-                if (s.tag === 'latn') {
-                    if (s.script.defaultLangSys) {
-                        if (!s.script.defaultLangSys.featureIndexes.includes(featureIdx)) {
-                            s.script.defaultLangSys.featureIndexes.push(featureIdx);
+                if (s.script.defaultLangSys) {
+                    if (!s.script.defaultLangSys.featureIndexes.includes(featureIdx)) {
+                        s.script.defaultLangSys.featureIndexes.push(featureIdx);
+                    }
+                }
+                if (s.script.langSysRecords) {
+                     s.script.langSysRecords.forEach(ls => {
+                        if (!ls.langSys.featureIndexes.includes(featureIdx)) {
+                            ls.langSys.featureIndexes.push(featureIdx);
                         }
-                    }
-                    if (s.script.langSysRecords) {
-                         s.script.langSysRecords.forEach(ls => {
-                            if (!ls.langSys.featureIndexes.includes(featureIdx)) {
-                                ls.langSys.featureIndexes.push(featureIdx);
-                            }
-                         });
-                    }
+                     });
                 }
             });
         }
 
-        if (createdFeature) {
-            addFeatureToScripts(scripts, features.indexOf(featureRecord));
-        }
+        addFeatureToAllScripts(scripts, features.indexOf(featureRecord));
 
         let gposData;
         try {
@@ -169,8 +237,19 @@
             gposData = writeGPOS(cleanScripts, cleanFeatures, cleanLookups);
         }
 
+        const originalGpos = font.tables.gpos;
         delete font.tables.gpos;
         const fontBuffer = font.toArrayBuffer();
+        if (originalGpos) font.tables.gpos = originalGpos;
+
+        // Ensure we didn't get 0s for signature. opentype.js 1.3.4 can sometimes do this.
+        const sigView = new DataView(fontBuffer);
+        if (sigView.byteLength >= 4 && sigView.getUint32(0) === 0) {
+            // Restore signature if it was wiped
+            const signature = (font.outlinesFormat === 'cff') ? 0x4F54544F : 0x00010000;
+            sigView.setUint32(0, signature);
+        }
+
         return injectTable(fontBuffer, 'GPOS', gposData);
     }
 
@@ -195,6 +274,9 @@
     function injectTable(buffer, tag, tableData) {
         const data = new Uint8Array(buffer);
         const view = new DataView(buffer);
+        if (view.byteLength < 12) {
+             return buffer;
+        }
         const numTables = view.getUint16(4);
 
         const entries = [];
@@ -280,6 +362,22 @@
         for (let i = 0; i < 4; i++) {
             view.setUint8(offset + i, tag.charCodeAt(i));
         }
+    }
+
+    function getTableData(buffer, tag) {
+        const view = new DataView(buffer);
+        if (view.byteLength < 12) return null;
+        const numTables = view.getUint16(4);
+        for (let i = 0; i < numTables; i++) {
+            const offset = 12 + i * 16;
+            const tableTag = String.fromCharCode(view.getUint8(offset), view.getUint8(offset + 1), view.getUint8(offset + 2), view.getUint8(offset + 3));
+            if (tableTag === tag) {
+                const tableOffset = view.getUint32(offset + 8);
+                const tableLength = view.getUint32(offset + 12);
+                return new Uint8Array(buffer, tableOffset, tableLength);
+            }
+        }
+        return null;
     }
 
     function calcChecksum(data) {
@@ -439,6 +537,10 @@
     }
 
     function writeLookupTable(writer, lookup) {
+        if (lookup.rawBytes) {
+            writer.addBytes(lookup.rawBytes);
+            return;
+        }
         if (![1, 2, 8].includes(lookup.lookupType)) {
              throw new Error("Unsupported lookup type " + lookup.lookupType);
         }
@@ -653,6 +755,45 @@
         }
     }
 
-    return { patchFont: patchFont };
+    /**
+     * Patches the font to add digit grouping GPOS rules (Async version, supports WOFF2).
+     * @param {ArrayBuffer} arrayBuffer - The input font buffer.
+     * @returns {Promise<ArrayBuffer>} - The patched font buffer.
+     */
+    async function patchFontAsync(arrayBuffer) {
+        if (!opentype) throw new Error("opentype.js is required");
+
+        const view = new DataView(arrayBuffer);
+        const signature = (view.byteLength >= 4) ? String.fromCharCode(view.getUint8(0), view.getUint8(1), view.getUint8(2), view.getUint8(3)) : "";
+
+        let workingBuffer = arrayBuffer;
+        let isWoff2 = (signature === 'wOF2');
+
+        if (isWoff2) {
+            if (!wawoff2) {
+                try {
+                    wawoff2 = await import('wawoff2');
+                } catch (e) {
+                    throw new Error("wawoff2 is required to patch WOFF2 fonts");
+                }
+            }
+            const decompressed = await wawoff2.decompress(new Uint8Array(arrayBuffer));
+            workingBuffer = decompressed.buffer.slice(decompressed.byteOffset, decompressed.byteOffset + decompressed.byteLength);
+        }
+
+        const patchedBuffer = patchFont(workingBuffer);
+
+        if (isWoff2) {
+            const recompressed = await wawoff2.compress(new Uint8Array(patchedBuffer));
+            return recompressed.buffer.slice(recompressed.byteOffset, recompressed.byteOffset + recompressed.byteLength);
+        }
+
+        return patchedBuffer;
+    }
+
+    return {
+        patchFont: patchFont,
+        patchFontAsync: patchFontAsync
+    };
 
 }));
