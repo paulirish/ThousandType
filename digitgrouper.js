@@ -114,7 +114,7 @@
             }];
         }
 
-        const advanceAmount = 400; // Visual gap size
+        const advanceAmount = 500; // Visual gap size
         const gapLookupIndex = lookups.length;
 
         // Lookup for adding gap (xAdvance)
@@ -132,11 +132,12 @@
 
         const refinedChainRules = [];
         // Support groups of 3 (thousands), up to 18 digits.
+        // Rule: Match Digit(Cov) followed by exactly n Digits and then a Non-Digit.
         for (let n = 3; n <= 18; n += 3) {
              refinedChainRules.push({
                 backtrack: [],
-                input: [1, 1], // Match two digits: [D1, D2]
-                lookahead: Array(n - 1).fill(1).concat([0]),
+                input: [1], // Only the coverage glyph
+                lookahead: Array(n).fill(1).concat([0]),
                 lookupRecords: [
                     { sequenceIndex: 0, lookupListIndex: gapLookupIndex }
                 ]
@@ -181,28 +182,24 @@
         featureRecord.feature.lookupListIndexes.push(chainLookupIndex);
 
         // Define helper to add feature references
-        function addFeatureToScripts(scriptsList, featureIdx) {
+        function addFeatureToAllScripts(scriptsList, featureIdx) {
              scriptsList.forEach(s => {
-                if (s.tag === 'latn') {
-                    if (s.script.defaultLangSys) {
-                        if (!s.script.defaultLangSys.featureIndexes.includes(featureIdx)) {
-                            s.script.defaultLangSys.featureIndexes.push(featureIdx);
+                if (s.script.defaultLangSys) {
+                    if (!s.script.defaultLangSys.featureIndexes.includes(featureIdx)) {
+                        s.script.defaultLangSys.featureIndexes.push(featureIdx);
+                    }
+                }
+                if (s.script.langSysRecords) {
+                     s.script.langSysRecords.forEach(ls => {
+                        if (!ls.langSys.featureIndexes.includes(featureIdx)) {
+                            ls.langSys.featureIndexes.push(featureIdx);
                         }
-                    }
-                    if (s.script.langSysRecords) {
-                         s.script.langSysRecords.forEach(ls => {
-                            if (!ls.langSys.featureIndexes.includes(featureIdx)) {
-                                ls.langSys.featureIndexes.push(featureIdx);
-                            }
-                         });
-                    }
+                     });
                 }
             });
         }
 
-        if (createdFeature) {
-            addFeatureToScripts(scripts, features.indexOf(featureRecord));
-        }
+        addFeatureToAllScripts(scripts, features.indexOf(featureRecord));
 
         let gposData;
         try {
