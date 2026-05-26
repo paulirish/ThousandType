@@ -327,10 +327,10 @@ async function runDOMVerification() {
   resultsDiv.innerHTML = `
     <h3>DOM Measurement Verification (Non-Canvas)</h3>
     <p>Testing string: <code>${testText}</code></p>
-    <p>Normal Width: <strong>${widthNormal.toFixed(2)}px</strong></p>
-    <p>Grouped Width: <strong>${widthGrouped.toFixed(2)}px</strong></p>
+    <p>Normal Width: <strong id="width-normal">${widthNormal.toFixed(2)}px</strong></p>
+    <p>Grouped Width: <strong id="width-grouped">${widthGrouped.toFixed(2)}px</strong></p>
     <p>Width Increase: <span id="width-diff" style="color: ${diff > 0 ? 'green' : 'red'}"><strong>${diff.toFixed(2)}px (${percent}%)</strong></span></p>
-    <p>Result: <strong>${diff > 0 ? '✅ PASSED (GPOS active)' : '❌ FAILED (GPOS inactive)'}</strong></p>
+    <p>Result: <strong id="verification-result">${diff > 0 ? '✅ PASSED (GPOS active)' : '❌ FAILED (GPOS inactive)'}</strong></p>
   `;
   document.body.appendChild(resultsDiv);
 }
