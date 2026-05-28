@@ -791,9 +791,15 @@
         return patchedBuffer;
     }
 
+    function writeGSUB(rules, glyphMap) {
+        // Stub: return dummy bytes
+        return new Uint8Array([0, 1, 0, 0]);
+    }
+
     return {
         patchFont: patchFont,
-        patchFontAsync: patchFontAsync
+        patchFontAsync: patchFontAsync,
+        writeGSUB: writeGSUB
     };
 
 }));
