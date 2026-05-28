@@ -1,4 +1,5 @@
 module.exports = {
+  testDir: './tests',
   webServer: {
     command: 'npx http-server . -p 3001',
     port: 3001,
