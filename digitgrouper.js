@@ -792,58 +792,89 @@
     }
 
     function buildGSUBLookup(lookupType, rules, glyphMap) {
-        if (lookupType !== 1) {
-            throw new Error("Lookup type " + lookupType + " not implemented yet");
-        }
-        
-        const mappings = [];
-        for (const [inName, outName] of Object.entries(rules.substitutions)) {
-            const inputId = glyphMap[inName];
-            const outputId = typeof outName === 'string' ? glyphMap[outName] : outName.map(name => glyphMap[name]);
-            if (inputId !== undefined && outputId !== undefined) {
-                mappings.push({ inputId, outputId });
+        if (lookupType === 1) {
+            const mappings = [];
+            for (const [inName, outName] of Object.entries(rules.substitutions)) {
+                const inputId = glyphMap[inName];
+                const outputId = typeof outName === 'string' ? glyphMap[outName] : outName.map(name => glyphMap[name]);
+                if (inputId !== undefined && outputId !== undefined) {
+                    mappings.push({ inputId, outputId });
+                }
             }
-        }
-        mappings.sort((a, b) => a.inputId - b.inputId);
+            mappings.sort((a, b) => a.inputId - b.inputId);
 
-        const firstDelta = (mappings[0].outputId - mappings[0].inputId + 65536) % 65536;
-        let isFormat1 = true;
-        for (const m of mappings) {
-            const delta = (m.outputId - m.inputId + 65536) % 65536;
-            if (delta !== firstDelta) {
-                isFormat1 = false;
-                break;
+            const firstDelta = (mappings[0].outputId - mappings[0].inputId + 65536) % 65536;
+            let isFormat1 = true;
+            for (const m of mappings) {
+                const delta = (m.outputId - m.inputId + 65536) % 65536;
+                if (delta !== firstDelta) {
+                    isFormat1 = false;
+                    break;
+                }
             }
-        }
-        
-        const coverageGlyphs = mappings.map(m => m.inputId);
-        
-        let subtable;
-        if (isFormat1) {
-            subtable = {
+            
+            const coverageGlyphs = mappings.map(m => m.inputId);
+            
+            let subtable;
+            if (isFormat1) {
+                subtable = {
+                    substFormat: 1,
+                    coverage: {
+                        format: 1,
+                        glyphs: coverageGlyphs
+                    },
+                    deltaGlyphId: firstDelta
+                };
+            } else {
+                subtable = {
+                    substFormat: 2,
+                    coverage: {
+                        format: 1,
+                        glyphs: coverageGlyphs
+                    },
+                    substitute: mappings.map(m => m.outputId)
+                };
+            }
+
+            return {
+                lookupType: 1,
+                lookupFlag: 0,
+                subtables: [subtable]
+            };
+        } else if (lookupType === 2) {
+            const mappings = [];
+            for (const [inName, outNames] of Object.entries(rules.substitutions)) {
+                const inputId = glyphMap[inName];
+                if (!Array.isArray(outNames)) {
+                     throw new Error("Lookup Type 2 substitutions must map to array of names");
+                }
+                const outputIds = outNames.map(name => glyphMap[name]);
+                if (inputId !== undefined && !outputIds.includes(undefined)) {
+                    mappings.push({ inputId, outputIds });
+                }
+            }
+            mappings.sort((a, b) => a.inputId - b.inputId);
+
+            const coverageGlyphs = mappings.map(m => m.inputId);
+            const sequences = mappings.map(m => m.outputIds);
+
+            const subtable = {
                 substFormat: 1,
                 coverage: {
                     format: 1,
                     glyphs: coverageGlyphs
                 },
-                deltaGlyphId: firstDelta
+                sequences: sequences
+            };
+
+            return {
+                lookupType: 2,
+                lookupFlag: 0,
+                subtables: [subtable]
             };
         } else {
-            subtable = {
-                substFormat: 2,
-                coverage: {
-                    format: 1,
-                    glyphs: coverageGlyphs
-                },
-                substitute: mappings.map(m => m.outputId)
-            };
+            throw new Error("Lookup type " + lookupType + " not implemented yet");
         }
-
-        return {
-            lookupType: lookupType,
-            lookupFlag: 0,
-            subtables: [subtable]
-        };
     }
 
     function writeGSUBLookupList(writer, lookups) {
@@ -875,6 +906,7 @@
             const offset = writer.getPointer() - start;
             setUShort(writer.data, offsetsPos[i], offset);
             if (lookup.lookupType === 1) writeGSUBLookupType1(writer, st);
+            else if (lookup.lookupType === 2) writeGSUBLookupType2(writer, st);
             else throw new Error("Unsupported GSUB lookup type " + lookup.lookupType);
         });
     }
@@ -905,6 +937,35 @@
         } else {
             throw new Error("Unsupported GSUB Lookup Type 1 Subtable Format " + subtable.substFormat);
         }
+    }
+
+    function writeGSUBLookupType2(writer, subtable) {
+        const start = writer.getPointer();
+        writer.addUShort(1); // substFormat = 1
+        
+        const coverageOffsetPos = writer.getPointer();
+        writer.addUShort(0); // Placeholder for coverageOffset
+        
+        writer.addUShort(subtable.sequences.length); // sequenceCount
+        
+        const sequenceOffsetsPos = [];
+        subtable.sequences.forEach(() => {
+            sequenceOffsetsPos.push(writer.getPointer());
+            writer.addUShort(0); // Placeholder for sequenceOffset
+        });
+        
+        // Write Coverage table
+        const covOffset = writer.getPointer() - start;
+        setUShort(writer.data, coverageOffsetPos, covOffset);
+        writeCoverage(writer, subtable.coverage);
+        
+        // Write Sequence tables
+        subtable.sequences.forEach((seq, i) => {
+            const seqOffset = writer.getPointer() - start;
+            setUShort(writer.data, sequenceOffsetsPos[i], seqOffset);
+            writer.addUShort(seq.length); // glyphCount
+            seq.forEach(id => writer.addUShort(id)); // substituteGlyphIDs
+        });
     }
 
     function writeGSUB(lookupType, rules, glyphMap) {
