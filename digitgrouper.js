@@ -791,9 +791,167 @@
         return patchedBuffer;
     }
 
-    function writeGSUB(rules, glyphMap) {
-        // Stub: return dummy bytes
-        return new Uint8Array([0, 1, 0, 0]);
+    function buildGSUBLookup(lookupType, rules, glyphMap) {
+        if (lookupType !== 1) {
+            throw new Error("Lookup type " + lookupType + " not implemented yet");
+        }
+        
+        const mappings = [];
+        for (const [inName, outName] of Object.entries(rules.substitutions)) {
+            const inputId = glyphMap[inName];
+            const outputId = typeof outName === 'string' ? glyphMap[outName] : outName.map(name => glyphMap[name]);
+            if (inputId !== undefined && outputId !== undefined) {
+                mappings.push({ inputId, outputId });
+            }
+        }
+        mappings.sort((a, b) => a.inputId - b.inputId);
+
+        const firstDelta = (mappings[0].outputId - mappings[0].inputId + 65536) % 65536;
+        let isFormat1 = true;
+        for (const m of mappings) {
+            const delta = (m.outputId - m.inputId + 65536) % 65536;
+            if (delta !== firstDelta) {
+                isFormat1 = false;
+                break;
+            }
+        }
+        
+        const coverageGlyphs = mappings.map(m => m.inputId);
+        
+        let subtable;
+        if (isFormat1) {
+            subtable = {
+                substFormat: 1,
+                coverage: {
+                    format: 1,
+                    glyphs: coverageGlyphs
+                },
+                deltaGlyphId: firstDelta
+            };
+        } else {
+            subtable = {
+                substFormat: 2,
+                coverage: {
+                    format: 1,
+                    glyphs: coverageGlyphs
+                },
+                substitute: mappings.map(m => m.outputId)
+            };
+        }
+
+        return {
+            lookupType: lookupType,
+            lookupFlag: 0,
+            subtables: [subtable]
+        };
+    }
+
+    function writeGSUBLookupList(writer, lookups) {
+        const start = writer.getPointer();
+        writer.addUShort(lookups.length);
+        const offsetsPos = [];
+        lookups.forEach(() => {
+            offsetsPos.push(writer.getPointer());
+            writer.addUShort(0);
+        });
+        lookups.forEach((l, i) => {
+            const offset = writer.getPointer() - start;
+            setUShort(writer.data, offsetsPos[i], offset);
+            writeGSUBLookupTable(writer, l);
+        });
+    }
+
+    function writeGSUBLookupTable(writer, lookup) {
+        const start = writer.getPointer();
+        writer.addUShort(lookup.lookupType);
+        writer.addUShort(lookup.lookupFlag);
+        writer.addUShort(lookup.subtables.length);
+        const offsetsPos = [];
+        lookup.subtables.forEach(() => {
+            offsetsPos.push(writer.getPointer());
+            writer.addUShort(0);
+        });
+        lookup.subtables.forEach((st, i) => {
+            const offset = writer.getPointer() - start;
+            setUShort(writer.data, offsetsPos[i], offset);
+            if (lookup.lookupType === 1) writeGSUBLookupType1(writer, st);
+            else throw new Error("Unsupported GSUB lookup type " + lookup.lookupType);
+        });
+    }
+
+    function writeGSUBLookupType1(writer, subtable) {
+        const start = writer.getPointer();
+        if (subtable.substFormat === 1) {
+            writer.addUShort(1); // substFormat
+            const coverageOffsetPos = writer.getPointer();
+            writer.addUShort(0); // Placeholder for coverageOffset
+            writer.addUShort(subtable.deltaGlyphId);
+            
+            // Write coverage table
+            const covOffset = writer.getPointer() - start;
+            setUShort(writer.data, coverageOffsetPos, covOffset);
+            writeCoverage(writer, subtable.coverage);
+        } else if (subtable.substFormat === 2) {
+            writer.addUShort(2); // substFormat
+            const coverageOffsetPos = writer.getPointer();
+            writer.addUShort(0); // Placeholder for coverageOffset
+            writer.addUShort(subtable.substitute.length);
+            subtable.substitute.forEach(id => writer.addUShort(id));
+            
+            // Write coverage table
+            const covOffset = writer.getPointer() - start;
+            setUShort(writer.data, coverageOffsetPos, covOffset);
+            writeCoverage(writer, subtable.coverage);
+        } else {
+            throw new Error("Unsupported GSUB Lookup Type 1 Subtable Format " + subtable.substFormat);
+        }
+    }
+
+    function writeGSUB(lookupType, rules, glyphMap) {
+        const writer = new BinaryWriter();
+        writer.addULong(0x00010000); // Version 1.0
+        
+        const scriptListOffsetPos = writer.getPointer(); writer.addUShort(0);
+        const featureListOffsetPos = writer.getPointer(); writer.addUShort(0);
+        const lookupListOffsetPos = writer.getPointer(); writer.addUShort(0);
+        
+        const scripts = [{
+            tag: 'DFLT',
+            script: {
+                defaultLangSys: {
+                    requiredFeatureIndex: 0xffff,
+                    featureIndexes: [0]
+                },
+                langSysRecords: []
+            }
+        }];
+        
+        const features = [{
+            tag: 'test',
+            feature: {
+                featureParams: 0,
+                lookupListIndexes: [0]
+            }
+        }];
+        
+        const lookupTable = buildGSUBLookup(lookupType, rules, glyphMap);
+        
+        const scriptListOffset = writer.getPointer();
+        writeScriptList(writer, scripts);
+        
+        const featureListOffset = writer.getPointer();
+        writeFeatureList(writer, features);
+        
+        const lookupListOffset = writer.getPointer();
+        writeGSUBLookupList(writer, [lookupTable]);
+        
+        const data = writer.getData();
+        
+        setUShort(data, scriptListOffsetPos, scriptListOffset);
+        setUShort(data, featureListOffsetPos, featureListOffset);
+        setUShort(data, lookupListOffsetPos, lookupListOffset);
+        
+        return data;
     }
 
     return {
