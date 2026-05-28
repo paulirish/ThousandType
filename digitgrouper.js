@@ -872,6 +872,92 @@
                 lookupFlag: 0,
                 subtables: [subtable]
             };
+        } else if (lookupType === 4) {
+            const ligatureSets = {};
+            for (const [outName, inNames] of Object.entries(rules.substitutions)) {
+                const outId = glyphMap[outName];
+                if (!Array.isArray(inNames) || inNames.length < 2) {
+                     throw new Error("Lookup Type 4 substitutions must map to array of at least 2 names");
+                }
+                const inIds = inNames.map(name => glyphMap[name]);
+                if (outId !== undefined && !inIds.includes(undefined)) {
+                    const firstComp = inIds[0];
+                    const comps = inIds.slice(1);
+                    if (!ligatureSets[firstComp]) {
+                        ligatureSets[firstComp] = [];
+                    }
+                    ligatureSets[firstComp].push({
+                        ligGlyph: outId,
+                        components: comps
+                    });
+                }
+            }
+
+            const sortedFirstComps = Object.keys(ligatureSets)
+                .map(Number)
+                .sort((a, b) => a - b);
+
+            const subtable = {
+                substFormat: 1,
+                coverage: {
+                    format: 1,
+                    glyphs: sortedFirstComps
+                },
+                ligatureSets: sortedFirstComps.map(firstComp => {
+                    const ligs = ligatureSets[firstComp];
+                    ligs.sort((a, b) => b.components.length - a.components.length);
+                    return ligs;
+                })
+            };
+
+            return {
+                lookupType: 4,
+                lookupFlag: 0,
+                subtables: [subtable]
+            };
+        } else if (lookupType === 8) {
+            const backtrackCoverages = rules.backtrack.map(names => {
+                return {
+                    format: 1,
+                    glyphs: names.map(name => glyphMap[name]).sort((a, b) => a - b)
+                };
+            });
+
+            const lookaheadCoverages = rules.lookahead.map(names => {
+                return {
+                    format: 1,
+                    glyphs: names.map(name => glyphMap[name]).sort((a, b) => a - b)
+                };
+            });
+
+            const inputGlyphs = rules.coverage.map(name => glyphMap[name]).sort((a, b) => a - b);
+
+            const substitutes = inputGlyphs.map(inputId => {
+                const inputName = Object.keys(glyphMap).find(key => glyphMap[key] === inputId);
+                const outName = rules.substitutions[inputName];
+                const outId = glyphMap[outName];
+                if (outId === undefined) {
+                    throw new Error(`No substitution mapping for ${inputName}`);
+                }
+                return outId;
+            });
+
+            const subtable = {
+                substFormat: 1,
+                coverage: {
+                    format: 1,
+                    glyphs: inputGlyphs
+                },
+                backtrackCoverages: backtrackCoverages,
+                lookaheadCoverages: lookaheadCoverages,
+                substitutes: substitutes
+            };
+
+            return {
+                lookupType: 8,
+                lookupFlag: 0,
+                subtables: [subtable]
+            };
         } else {
             throw new Error("Lookup type " + lookupType + " not implemented yet");
         }
@@ -907,6 +993,8 @@
             setUShort(writer.data, offsetsPos[i], offset);
             if (lookup.lookupType === 1) writeGSUBLookupType1(writer, st);
             else if (lookup.lookupType === 2) writeGSUBLookupType2(writer, st);
+            else if (lookup.lookupType === 4) writeGSUBLookupType4(writer, st);
+            else if (lookup.lookupType === 8) writeGSUBLookupType8(writer, st);
             else throw new Error("Unsupported GSUB lookup type " + lookup.lookupType);
         });
     }
@@ -965,6 +1053,99 @@
             setUShort(writer.data, sequenceOffsetsPos[i], seqOffset);
             writer.addUShort(seq.length); // glyphCount
             seq.forEach(id => writer.addUShort(id)); // substituteGlyphIDs
+        });
+    }
+
+    function writeGSUBLookupType4(writer, subtable) {
+        const start = writer.getPointer();
+        writer.addUShort(1); // substFormat = 1
+        
+        const coverageOffsetPos = writer.getPointer();
+        writer.addUShort(0); // Placeholder for coverageOffset
+        
+        writer.addUShort(subtable.ligatureSets.length); // ligSetCount
+        
+        const setOffsetsPos = [];
+        subtable.ligatureSets.forEach(() => {
+            setOffsetsPos.push(writer.getPointer());
+            writer.addUShort(0); // Placeholder for ligatureSetOffset
+        });
+        
+        // Write LigatureSet tables FIRST
+        subtable.ligatureSets.forEach((ligSet, i) => {
+            const setOffset = writer.getPointer() - start;
+            setUShort(writer.data, setOffsetsPos[i], setOffset);
+            
+            writeGSUBDoubleOffsetLigatureSet(writer, ligSet);
+        });
+
+        // Write Coverage table LAST
+        const covOffset = writer.getPointer() - start;
+        setUShort(writer.data, coverageOffsetPos, covOffset);
+        writeCoverage(writer, subtable.coverage);
+    }
+
+    function writeGSUBDoubleOffsetLigatureSet(writer, ligSet) {
+        const setStart = writer.getPointer();
+        writer.addUShort(ligSet.length); // ligatureCount
+        
+        const ligOffsetsPos = [];
+        ligSet.forEach(() => {
+            ligOffsetsPos.push(writer.getPointer());
+            writer.addUShort(0); // Placeholder for ligatureOffset
+        });
+        
+        ligSet.forEach((lig, i) => {
+            const ligOffset = writer.getPointer() - setStart; // relative to setStart
+            setUShort(writer.data, ligOffsetsPos[i], ligOffset);
+            
+            writer.addUShort(lig.ligGlyph);
+            writer.addUShort(lig.components.length + 1); // compCount (including first component)
+            lig.components.forEach(id => writer.addUShort(id));
+        });
+    }
+
+    function writeGSUBLookupType8(writer, subtable) {
+        const start = writer.getPointer();
+        writer.addUShort(1); // substFormat = 1
+        
+        const coverageOffsetPos = writer.getPointer();
+        writer.addUShort(0); // Placeholder for coverageOffset
+        
+        writer.addUShort(subtable.backtrackCoverages.length); // backtrackGlyphCount
+        const backtrackOffsetsPos = [];
+        subtable.backtrackCoverages.forEach(() => {
+            backtrackOffsetsPos.push(writer.getPointer());
+            writer.addUShort(0); // Placeholder for backtrackCoverageOffset
+        });
+        
+        writer.addUShort(subtable.lookaheadCoverages.length); // lookaheadGlyphCount
+        const lookaheadOffsetsPos = [];
+        subtable.lookaheadCoverages.forEach(() => {
+            lookaheadOffsetsPos.push(writer.getPointer());
+            writer.addUShort(0); // Placeholder for lookaheadCoverageOffset
+        });
+        
+        writer.addUShort(subtable.substitutes.length); // glyphCount
+        subtable.substitutes.forEach(id => writer.addUShort(id)); // substituteGlyphIDs
+        
+        // Write Input Coverage Table
+        const covOffset = writer.getPointer() - start;
+        setUShort(writer.data, coverageOffsetPos, covOffset);
+        writeCoverage(writer, subtable.coverage);
+        
+        // Write Backtrack Coverage Tables
+        subtable.backtrackCoverages.forEach((cov, i) => {
+            const offset = writer.getPointer() - start;
+            setUShort(writer.data, backtrackOffsetsPos[i], offset);
+            writeCoverage(writer, cov);
+        });
+        
+        // Write Lookahead Coverage Tables
+        subtable.lookaheadCoverages.forEach((cov, i) => {
+            const offset = writer.getPointer() - start;
+            setUShort(writer.data, lookaheadOffsetsPos[i], offset);
+            writeCoverage(writer, cov);
         });
     }
 
