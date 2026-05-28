@@ -1,0 +1,3 @@
+[submodule "digitgrouper"]
+	path = digitgrouper
+	url = https://github.com/sh1boot/digitgrouper/
