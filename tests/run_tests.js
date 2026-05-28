@@ -124,7 +124,7 @@ for (const file of gsubFiles) {
     
     try {
         console.log(`Running test: ${fixture.test_name}...`);
-        const compiledBytes = digitgrouper.writeGSUB(fixture.input_rules, glyphMap);
+        const compiledBytes = digitgrouper.writeGSUB(fixture.lookup_type, fixture.input_rules, glyphMap);
         const compiledHex = Buffer.from(compiledBytes).toString('hex').toLowerCase();
         const expectedHex = fixture.expected_binary_hex.toLowerCase();
         
