@@ -35,30 +35,13 @@
      * @param {ArrayBuffer} arrayBuffer - The input font buffer.
      * @returns {ArrayBuffer} - The patched font buffer.
      */
-    function patchFont(arrayBuffer) {
-        if (!opentype) throw new Error("opentype.js is required");
-
-        const view = new DataView(arrayBuffer);
-        if (view.byteLength >= 4) {
-            const signature = String.fromCharCode(view.getUint8(0), view.getUint8(1), view.getUint8(2), view.getUint8(3));
-            if (signature === 'wOF2') {
-                throw new Error("WOFF2 support requires async processing. Use patchFontAsync instead.");
-            }
-        }
-
-        const font = opentype.parse(arrayBuffer);
-
-        // 1. Extract original tables for preservation
-        const gposBytes = getTableData(arrayBuffer, 'GPOS');
-        const gsubBuffer = getTableData(arrayBuffer, 'GSUB');
-        const originalGSUBLookupBlobs = getLookupBlobs(gsubBuffer);
-
-        // 2. Fix glyphNames for CFF fonts (post v3)
+    function ensureCffGlyphNames(font) {
         if ((!font.glyphNames.names || font.glyphNames.names.length === 0) && font.cffEncoding) {
             font.glyphNames.names = font.cffEncoding.charset.slice();
         }
+    }
 
-        // 3. Add new glyphs
+    function addNewGlyphs(font, gapSize = 300) {
         const captureGlyph = new opentype.Glyph({
             name: GLYPH_CAPTURE,
             unicode: undefined,
@@ -69,7 +52,7 @@
         const sepGlyph = new opentype.Glyph({
             name: GLYPH_SEP,
             unicode: undefined,
-            advanceWidth: 300, // thin space width
+            advanceWidth: gapSize,
             path: new opentype.Path()
         });
 
@@ -80,24 +63,15 @@
         const sepIndex = font.glyphs.length;
         font.glyphs.push(sepIndex, sepGlyph);
         font.glyphNames.names.push(sepGlyph.name);
+    }
 
-        // 4. Resolve digit glyph IDs (now that names are fixed)
+    function buildDigitGroupingGSUBTable(font, glyphMap, originalGSUBLookupBlobs) {
         const digitGlyphs = ['zero', 'one', 'two', 'three', 'four', 'five', 'six', 'seven', 'eight', 'nine'];
         const digitGlyphIds = digitGlyphs.map(name => font.nameToGlyphIndex(name)).filter(id => id !== -1);
         if (digitGlyphIds.length === 0) {
              throw new Error("No digit glyphs found in font");
         }
 
-        // 5. Build GSUB lookups
-        const glyphMap = {};
-        for (let i = 0; i < font.glyphs.length; i++) {
-            const glyph = font.glyphs.get(i);
-            if (glyph.name) {
-                glyphMap[glyph.name] = i;
-            }
-        }
-
-        // Initialize GSUB structures
         let scripts = [];
         let features = [];
         let lookups = [];
@@ -121,14 +95,12 @@
             }];
         }
 
-        // Build Lookup 1: Type 2 (Multiple Substitution)
         const l1Substitutions = {};
         digitGlyphs.forEach(name => {
              l1Substitutions[name] = [name, GLYPH_CAPTURE];
         });
         const lookup1 = buildGSUBLookup(2, { substitutions: l1Substitutions }, glyphMap, font);
 
-        // Build Lookup 2: Type 8 (Reverse Chaining)
         const lookup2Rule = {
             backtrack: [],
             lookahead: [
@@ -145,7 +117,6 @@
         };
         const lookup2 = buildGSUBLookup(8, lookup2Rule, glyphMap, font);
 
-        // Build Lookup 3: Type 4 (Ligature Substitution)
         const l3Substitutions = {};
         digitGlyphs.forEach(name => {
              l3Substitutions[name] = [name, GLYPH_CAPTURE];
@@ -159,15 +130,12 @@
         const l3Index = lookups.length;
         lookups.push(lookup3);
 
-        // Add to 'calt' feature
         const featureTag = FEATURE_CALT;
         let featureRecord = features.find(f => f.tag === featureTag);
-        let createdFeature = false;
 
         if (!featureRecord) {
             featureRecord = { tag: featureTag, feature: { featureParams: 0, lookupListIndexes: [] } };
             features.push(featureRecord);
-            createdFeature = true;
         }
         featureRecord.feature.lookupListIndexes.push(l1Index, l2Index, l3Index);
 
@@ -190,10 +158,8 @@
 
         addFeatureToAllScripts(scripts, features.indexOf(featureRecord));
 
-        // 6. Compile GSUB
-        let gsubData;
         try {
-            gsubData = writeGSUBTable(scripts, features, lookups);
+            return writeGSUBTable(scripts, features, lookups);
         } catch (e) {
             console.warn("Failed to merge existing GSUB. Overwriting with minimal GSUB.", e);
 
@@ -211,10 +177,11 @@
             }];
 
             const cleanLookups = [lookup1, lookup2, lookup3];
-            gsubData = writeGSUBTable(cleanScripts, cleanFeatures, cleanLookups);
+            return writeGSUBTable(cleanScripts, cleanFeatures, cleanLookups);
         }
+    }
 
-        // 7. Serialize base font without GPOS/GSUB
+    function serializeBaseFont(font) {
         const originalGpos = font.tables.gpos;
         const originalGsub = font.tables.gsub;
 
@@ -226,14 +193,46 @@
         if (originalGpos) font.tables.gpos = originalGpos;
         if (originalGsub) font.tables.gsub = originalGsub;
 
-        // Restore signature if wiped
         const sigView = new DataView(fontBuffer);
         if (sigView.byteLength >= 4 && sigView.getUint32(0) === 0) {
             const signature = (font.outlinesFormat === 'cff') ? 0x4F54544F : 0x00010000;
             sigView.setUint32(0, signature);
         }
 
-        // 8. Inject GSUB and original GPOS
+        return fontBuffer;
+    }
+
+    function patchFont(arrayBuffer) {
+        if (!opentype) throw new Error("opentype.js is required");
+
+        const view = new DataView(arrayBuffer);
+        if (view.byteLength >= 4) {
+            const signature = String.fromCharCode(view.getUint8(0), view.getUint8(1), view.getUint8(2), view.getUint8(3));
+            if (signature === 'wOF2') {
+                throw new Error("WOFF2 support requires async processing. Use patchFontAsync instead.");
+            }
+        }
+
+        const font = opentype.parse(arrayBuffer);
+
+        const gposBytes = getTableData(arrayBuffer, 'GPOS');
+        const gsubBuffer = getTableData(arrayBuffer, 'GSUB');
+        const originalGSUBLookupBlobs = getLookupBlobs(gsubBuffer);
+
+        ensureCffGlyphNames(font);
+        addNewGlyphs(font);
+
+        const glyphMap = {};
+        for (let i = 0; i < font.glyphs.length; i++) {
+            const glyph = font.glyphs.get(i);
+            if (glyph.name) {
+                glyphMap[glyph.name] = i;
+            }
+        }
+
+        const gsubData = buildDigitGroupingGSUBTable(font, glyphMap, originalGSUBLookupBlobs);
+        let fontBuffer = serializeBaseFont(font);
+
         fontBuffer = injectTable(fontBuffer, 'GSUB', gsubData);
         if (gposBytes) {
             fontBuffer = injectTable(fontBuffer, 'GPOS', gposBytes);
@@ -571,189 +570,206 @@
         return patchedBuffer;
     }
 
-    function buildGSUBLookup(lookupType, rules, glyphMap, font) {
-        if (lookupType === 1) {
-            const mappings = [];
-            for (const [inName, outName] of Object.entries(rules.substitutions)) {
-                const inputId = glyphMap[inName];
-                const outputId = typeof outName === 'string' ? glyphMap[outName] : outName.map(name => glyphMap[name]);
-                if (inputId !== undefined && outputId !== undefined) {
-                    mappings.push({ inputId, outputId });
-                }
+    function buildGSUBLookupType1(rules, glyphMap) {
+        const mappings = [];
+        for (const [inName, outName] of Object.entries(rules.substitutions)) {
+            const inputId = glyphMap[inName];
+            const outputId = typeof outName === 'string' ? glyphMap[outName] : outName.map(name => glyphMap[name]);
+            if (inputId !== undefined && outputId !== undefined) {
+                mappings.push({ inputId, outputId });
             }
-            mappings.sort((a, b) => a.inputId - b.inputId);
+        }
+        mappings.sort((a, b) => a.inputId - b.inputId);
 
-            const firstDelta = (mappings[0].outputId - mappings[0].inputId + 65536) % 65536;
-            let isFormat1 = true;
-            for (const m of mappings) {
-                const delta = (m.outputId - m.inputId + 65536) % 65536;
-                if (delta !== firstDelta) {
-                    isFormat1 = false;
-                    break;
-                }
+        const firstDelta = (mappings[0].outputId - mappings[0].inputId + 65536) % 65536;
+        let isFormat1 = true;
+        for (const m of mappings) {
+            const delta = (m.outputId - m.inputId + 65536) % 65536;
+            if (delta !== firstDelta) {
+                isFormat1 = false;
+                break;
             }
-            
-            const coverageGlyphs = mappings.map(m => m.inputId);
-            
-            let subtable;
-            if (isFormat1) {
-                subtable = {
-                    substFormat: 1,
-                    coverage: {
-                        format: 1,
-                        glyphs: coverageGlyphs
-                    },
-                    deltaGlyphId: firstDelta
-                };
-            } else {
-                subtable = {
-                    substFormat: 2,
-                    coverage: {
-                        format: 1,
-                        glyphs: coverageGlyphs
-                    },
-                    substitute: mappings.map(m => m.outputId)
-                };
-            }
-
-            return {
-                lookupType: 1,
-                lookupFlag: 0,
-                subtables: [subtable]
-            };
-        } else if (lookupType === 2) {
-            const mappings = [];
-            for (const [inName, outNames] of Object.entries(rules.substitutions)) {
-                const inputId = glyphMap[inName];
-                if (!Array.isArray(outNames)) {
-                     throw new Error("Lookup Type 2 substitutions must map to array of names");
-                }
-                const outputIds = outNames.map(name => glyphMap[name]);
-                if (inputId !== undefined && !outputIds.includes(undefined)) {
-                    mappings.push({ inputId, outputIds });
-                }
-            }
-            mappings.sort((a, b) => a.inputId - b.inputId);
-
-            const coverageGlyphs = mappings.map(m => m.inputId);
-            const sequences = mappings.map(m => m.outputIds);
-
-            const subtable = {
+        }
+        
+        const coverageGlyphs = mappings.map(m => m.inputId);
+        
+        let subtable;
+        if (isFormat1) {
+            subtable = {
                 substFormat: 1,
                 coverage: {
                     format: 1,
                     glyphs: coverageGlyphs
                 },
-                sequences: sequences
+                deltaGlyphId: firstDelta
             };
-
-            return {
-                lookupType: 2,
-                lookupFlag: 0,
-                subtables: [subtable]
-            };
-        } else if (lookupType === 4) {
-            const ligatureSets = {};
-            for (const [outName, inNames] of Object.entries(rules.substitutions)) {
-                const outId = glyphMap[outName];
-                if (!Array.isArray(inNames) || inNames.length < 2) {
-                     throw new Error("Lookup Type 4 substitutions must map to array of at least 2 names");
-                }
-                const inIds = inNames.map(name => glyphMap[name]);
-                if (outId !== undefined && !inIds.includes(undefined)) {
-                    const firstComp = inIds[0];
-                    const comps = inIds.slice(1);
-                    if (!ligatureSets[firstComp]) {
-                        ligatureSets[firstComp] = [];
-                    }
-                    ligatureSets[firstComp].push({
-                        ligGlyph: outId,
-                        components: comps
-                    });
-                }
-            }
-
-            const sortedFirstComps = Object.keys(ligatureSets)
-                .map(Number)
-                .sort((a, b) => a - b);
-
-            const subtable = {
-                substFormat: 1,
+        } else {
+            subtable = {
+                substFormat: 2,
                 coverage: {
                     format: 1,
-                    glyphs: sortedFirstComps
+                    glyphs: coverageGlyphs
                 },
-                ligatureSets: sortedFirstComps.map(firstComp => {
-                    const ligs = ligatureSets[firstComp];
-                    ligs.sort((a, b) => b.components.length - a.components.length);
-                    return ligs;
-                })
+                substitute: mappings.map(m => m.outputId)
             };
+        }
 
-            return {
-                lookupType: 4,
-                lookupFlag: 0,
-                subtables: [subtable]
-            };
-        } else if (lookupType === 8) {
-            const rulesArray = Array.isArray(rules) ? rules : [rules];
-            const subtables = rulesArray.map(rule => {
-                const backtrackCoverages = rule.backtrack.map(names => {
-                    return {
-                        format: 1,
-                        glyphs: names.map(name => glyphMap[name]).sort((a, b) => a - b)
-                    };
+        return {
+            lookupType: 1,
+            lookupFlag: 0,
+            subtables: [subtable]
+        };
+    }
+
+    function buildGSUBLookupType2(rules, glyphMap) {
+        const mappings = [];
+        for (const [inName, outNames] of Object.entries(rules.substitutions)) {
+            const inputId = glyphMap[inName];
+            if (!Array.isArray(outNames)) {
+                 throw new Error("Lookup Type 2 substitutions must map to array of names");
+            }
+            const outputIds = outNames.map(name => glyphMap[name]);
+            if (inputId !== undefined && !outputIds.includes(undefined)) {
+                mappings.push({ inputId, outputIds });
+            }
+        }
+        mappings.sort((a, b) => a.inputId - b.inputId);
+
+        const coverageGlyphs = mappings.map(m => m.inputId);
+        const sequences = mappings.map(m => m.outputIds);
+
+        const subtable = {
+            substFormat: 1,
+            coverage: {
+                format: 1,
+                glyphs: coverageGlyphs
+            },
+            sequences: sequences
+        };
+
+        return {
+            lookupType: 2,
+            lookupFlag: 0,
+            subtables: [subtable]
+        };
+    }
+
+    function buildGSUBLookupType4(rules, glyphMap) {
+        const ligatureSets = {};
+        for (const [outName, inNames] of Object.entries(rules.substitutions)) {
+            const outId = glyphMap[outName];
+            if (!Array.isArray(inNames) || inNames.length < 2) {
+                 throw new Error("Lookup Type 4 substitutions must map to array of at least 2 names");
+            }
+            const inIds = inNames.map(name => glyphMap[name]);
+            if (outId !== undefined && !inIds.includes(undefined)) {
+                const firstComp = inIds[0];
+                const comps = inIds.slice(1);
+                if (!ligatureSets[firstComp]) {
+                    ligatureSets[firstComp] = [];
+                }
+                ligatureSets[firstComp].push({
+                    ligGlyph: outId,
+                    components: comps
                 });
+            }
+        }
 
-                const lookaheadCoverages = rule.lookahead.map(names => {
-                    return {
-                        format: 1,
-                        glyphs: names.map(name => glyphMap[name]).sort((a, b) => a - b)
-                    };
-                });
+        const sortedFirstComps = Object.keys(ligatureSets)
+            .map(Number)
+            .sort((a, b) => a - b);
 
-                const inputGlyphs = rule.coverage.map(name => glyphMap[name]).sort((a, b) => a - b);
+        const subtable = {
+            substFormat: 1,
+            coverage: {
+                format: 1,
+                glyphs: sortedFirstComps
+            },
+            ligatureSets: sortedFirstComps.map(firstComp => {
+                const ligs = ligatureSets[firstComp];
+                ligs.sort((a, b) => b.components.length - a.components.length);
+                return ligs;
+            })
+        };
 
-                const substitutes = inputGlyphs.map(inputId => {
-                    if (!font) {
-                        throw new Error("Font object is required for Type 8 GSUB lookup");
-                    }
-                    const glyph = font.glyphs.get(inputId);
-                    if (!glyph) {
-                        throw new Error(`Glyph not found for ID ${inputId}`);
-                    }
-                    const inputName = glyph.name;
-                    if (!inputName) {
-                        throw new Error(`Glyph name missing for ID ${inputId}`);
-                    }
-                    const outName = rule.substitutions[inputName];
-                    const outId = glyphMap[outName];
-                    if (outId === undefined) {
-                        throw new Error(`No substitution mapping for ${inputName}`);
-                    }
-                    return outId;
-                });
+        return {
+            lookupType: 4,
+            lookupFlag: 0,
+            subtables: [subtable]
+        };
+    }
 
+    function buildGSUBLookupType8(rules, glyphMap, font) {
+        const rulesArray = Array.isArray(rules) ? rules : [rules];
+        const subtables = rulesArray.map(rule => {
+            const backtrackCoverages = rule.backtrack.map(names => {
                 return {
-                    substFormat: 1,
-                    coverage: {
-                        format: 1,
-                        glyphs: inputGlyphs
-                    },
-                    backtrackCoverages: backtrackCoverages,
-                    lookaheadCoverages: lookaheadCoverages,
-                    substitutes: substitutes
+                    format: 1,
+                    glyphs: names.map(name => glyphMap[name]).sort((a, b) => a - b)
                 };
             });
 
+            const lookaheadCoverages = rule.lookahead.map(names => {
+                return {
+                    format: 1,
+                    glyphs: names.map(name => glyphMap[name]).sort((a, b) => a - b)
+                };
+            });
+
+            const inputGlyphs = rule.coverage.map(name => glyphMap[name]).sort((a, b) => a - b);
+
+            const substitutes = inputGlyphs.map(inputId => {
+                if (!font) {
+                    throw new Error("Font object is required for Type 8 GSUB lookup");
+                }
+                const glyph = font.glyphs.get(inputId);
+                if (!glyph) {
+                    throw new Error(`Glyph not found for ID ${inputId}`);
+                }
+                const inputName = glyph.name;
+                if (!inputName) {
+                    throw new Error(`Glyph name missing for ID ${inputId}`);
+                }
+                const outName = rule.substitutions[inputName];
+                const outId = glyphMap[outName];
+                if (outId === undefined) {
+                    throw new Error(`No substitution mapping for ${inputName}`);
+                }
+                return outId;
+            });
+
             return {
-                lookupType: 8,
-                lookupFlag: 0,
-                subtables: subtables
+                substFormat: 1,
+                coverage: {
+                    format: 1,
+                    glyphs: inputGlyphs
+                },
+                backtrackCoverages: backtrackCoverages,
+                lookaheadCoverages: lookaheadCoverages,
+                substitutes: substitutes
             };
-        } else {
+        });
+
+        return {
+            lookupType: 8,
+            lookupFlag: 0,
+            subtables: subtables
+        };
+    }
+
+    const GSUB_AST_BUILDERS = {
+        1: buildGSUBLookupType1,
+        2: buildGSUBLookupType2,
+        4: buildGSUBLookupType4,
+        8: buildGSUBLookupType8
+    };
+
+    function buildGSUBLookup(lookupType, rules, glyphMap, font) {
+        const builder = GSUB_AST_BUILDERS[lookupType];
+        if (!builder) {
             throw new Error("Lookup type " + lookupType + " not implemented yet");
         }
+        return builder(rules, glyphMap, font);
     }
 
     function writeGSUBLookupList(writer, lookups) {
@@ -771,6 +787,13 @@
         });
     }
 
+    const GSUB_WRITERS = {
+        1: writeGSUBLookupType1,
+        2: writeGSUBLookupType2,
+        4: writeGSUBLookupType4,
+        8: writeGSUBLookupType8
+    };
+
     function writeGSUBLookupTable(writer, lookup) {
         if (lookup.rawBytes) {
             writer.addBytes(lookup.rawBytes);
@@ -785,14 +808,16 @@
             offsetsPos.push(writer.getPointer());
             writer.addUShort(0);
         });
+
+        const subtableWriter = GSUB_WRITERS[lookup.lookupType];
+        if (!subtableWriter) {
+            throw new Error("Unsupported GSUB lookup type " + lookup.lookupType);
+        }
+
         lookup.subtables.forEach((st, i) => {
             const offset = writer.getPointer() - start;
             setUShort(writer.data, offsetsPos[i], offset);
-            if (lookup.lookupType === 1) writeGSUBLookupType1(writer, st);
-            else if (lookup.lookupType === 2) writeGSUBLookupType2(writer, st);
-            else if (lookup.lookupType === 4) writeGSUBLookupType4(writer, st);
-            else if (lookup.lookupType === 8) writeGSUBLookupType8(writer, st);
-            else throw new Error("Unsupported GSUB lookup type " + lookup.lookupType);
+            subtableWriter(writer, st);
         });
     }
 
@@ -800,21 +825,20 @@
         const start = writer.getPointer();
         let coverageOffsetPos;
         if (subtable.substFormat === 1) {
-            writer.addUShort(1); // substFormat
+            writer.addUShort(1);
             coverageOffsetPos = writer.getPointer();
-            writer.addUShort(0); // Placeholder for coverageOffset
+            writer.addUShort(0);
             writer.addUShort(subtable.deltaGlyphId);
         } else if (subtable.substFormat === 2) {
-            writer.addUShort(2); // substFormat
+            writer.addUShort(2);
             coverageOffsetPos = writer.getPointer();
-            writer.addUShort(0); // Placeholder for coverageOffset
+            writer.addUShort(0);
             writer.addUShort(subtable.substitute.length);
             subtable.substitute.forEach(id => writer.addUShort(id));
         } else {
             throw new Error("Unsupported GSUB Lookup Type 1 Subtable Format " + subtable.substFormat);
         }
         
-        // Write coverage table
         const covOffset = writer.getPointer() - start;
         setUShort(writer.data, coverageOffsetPos, covOffset);
         writeCoverage(writer, subtable.coverage);
@@ -822,57 +846,52 @@
 
     function writeGSUBLookupType2(writer, subtable) {
         const start = writer.getPointer();
-        writer.addUShort(1); // substFormat = 1
+        writer.addUShort(1);
         
         const coverageOffsetPos = writer.getPointer();
-        writer.addUShort(0); // Placeholder for coverageOffset
+        writer.addUShort(0);
         
-        writer.addUShort(subtable.sequences.length); // sequenceCount
+        writer.addUShort(subtable.sequences.length);
         
         const sequenceOffsetsPos = [];
         subtable.sequences.forEach(() => {
             sequenceOffsetsPos.push(writer.getPointer());
-            writer.addUShort(0); // Placeholder for sequenceOffset
+            writer.addUShort(0);
         });
         
-        // Write Coverage table
         const covOffset = writer.getPointer() - start;
         setUShort(writer.data, coverageOffsetPos, covOffset);
         writeCoverage(writer, subtable.coverage);
         
-        // Write Sequence tables
         subtable.sequences.forEach((seq, i) => {
             const seqOffset = writer.getPointer() - start;
             setUShort(writer.data, sequenceOffsetsPos[i], seqOffset);
-            writer.addUShort(seq.length); // glyphCount
-            seq.forEach(id => writer.addUShort(id)); // substituteGlyphIDs
+            writer.addUShort(seq.length);
+            seq.forEach(id => writer.addUShort(id));
         });
     }
 
     function writeGSUBLookupType4(writer, subtable) {
         const start = writer.getPointer();
-        writer.addUShort(1); // substFormat = 1
+        writer.addUShort(1);
         
         const coverageOffsetPos = writer.getPointer();
-        writer.addUShort(0); // Placeholder for coverageOffset
+        writer.addUShort(0);
         
-        writer.addUShort(subtable.ligatureSets.length); // ligSetCount
+        writer.addUShort(subtable.ligatureSets.length);
         
         const setOffsetsPos = [];
         subtable.ligatureSets.forEach(() => {
             setOffsetsPos.push(writer.getPointer());
-            writer.addUShort(0); // Placeholder for ligatureSetOffset
+            writer.addUShort(0);
         });
         
-        // Write LigatureSet tables FIRST
         subtable.ligatureSets.forEach((ligSet, i) => {
             const setOffset = writer.getPointer() - start;
             setUShort(writer.data, setOffsetsPos[i], setOffset);
-            
             writeGSUBDoubleOffsetLigatureSet(writer, ligSet);
         });
 
-        // Write Coverage table LAST
         const covOffset = writer.getPointer() - start;
         setUShort(writer.data, coverageOffsetPos, covOffset);
         writeCoverage(writer, subtable.coverage);
@@ -880,12 +899,12 @@
 
     function writeGSUBDoubleOffsetLigatureSet(writer, ligSet) {
         const setStart = writer.getPointer();
-        writer.addUShort(ligSet.length); // ligatureCount
+        writer.addUShort(ligSet.length);
         
         const ligOffsetsPos = [];
         ligSet.forEach(() => {
             ligOffsetsPos.push(writer.getPointer());
-            writer.addUShort(0); // Placeholder for ligatureOffset
+            writer.addUShort(0);
         });
         
         ligSet.forEach((lig, i) => {
@@ -893,48 +912,45 @@
             setUShort(writer.data, ligOffsetsPos[i], ligOffset);
             
             writer.addUShort(lig.ligGlyph);
-            writer.addUShort(lig.components.length + 1); // compCount (including first component)
+            writer.addUShort(lig.components.length + 1);
             lig.components.forEach(id => writer.addUShort(id));
         });
     }
 
     function writeGSUBLookupType8(writer, subtable) {
         const start = writer.getPointer();
-        writer.addUShort(1); // substFormat = 1
+        writer.addUShort(1);
         
         const coverageOffsetPos = writer.getPointer();
-        writer.addUShort(0); // Placeholder for coverageOffset
+        writer.addUShort(0);
         
-        writer.addUShort(subtable.backtrackCoverages.length); // backtrackGlyphCount
+        writer.addUShort(subtable.backtrackCoverages.length);
         const backtrackOffsetsPos = [];
         subtable.backtrackCoverages.forEach(() => {
             backtrackOffsetsPos.push(writer.getPointer());
-            writer.addUShort(0); // Placeholder for backtrackCoverageOffset
+            writer.addUShort(0);
         });
         
-        writer.addUShort(subtable.lookaheadCoverages.length); // lookaheadGlyphCount
+        writer.addUShort(subtable.lookaheadCoverages.length);
         const lookaheadOffsetsPos = [];
         subtable.lookaheadCoverages.forEach(() => {
             lookaheadOffsetsPos.push(writer.getPointer());
-            writer.addUShort(0); // Placeholder for lookaheadCoverageOffset
+            writer.addUShort(0);
         });
         
-        writer.addUShort(subtable.substitutes.length); // glyphCount
-        subtable.substitutes.forEach(id => writer.addUShort(id)); // substituteGlyphIDs
+        writer.addUShort(subtable.substitutes.length);
+        subtable.substitutes.forEach(id => writer.addUShort(id));
         
-        // Write Input Coverage Table
         const covOffset = writer.getPointer() - start;
         setUShort(writer.data, coverageOffsetPos, covOffset);
         writeCoverage(writer, subtable.coverage);
         
-        // Write Backtrack Coverage Tables
         subtable.backtrackCoverages.forEach((cov, i) => {
             const offset = writer.getPointer() - start;
             setUShort(writer.data, backtrackOffsetsPos[i], offset);
             writeCoverage(writer, cov);
         });
         
-        // Write Lookahead Coverage Tables
         subtable.lookaheadCoverages.forEach((cov, i) => {
             const offset = writer.getPointer() - start;
             setUShort(writer.data, lookaheadOffsetsPos[i], offset);
