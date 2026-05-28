@@ -30,6 +30,9 @@
   .default textarea {
     font-feature-settings: normal;
   }
+  .dgun textarea {
+    font-feature-settings: "dgun" 1;
+  }
 </style>
 <script src="node_modules/opentype.js/dist/opentype.js"></script>
 <script src="digitgrouper.js"></script>
@@ -48,6 +51,7 @@
 <select id="choice">
   <option value="default">Default</option>
   <option value="calt">calt (Digit Grouping)</option>
+  <option value="dgun">dgun (Underscores)</option>
 </select>
 
 <article class="default">
