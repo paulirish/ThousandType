@@ -7,31 +7,103 @@
 <style>
   body {
     font-family: sans-serif;
+    margin: 0;
+    padding: 20px;
+    background: #f5f5f5;
+    color: #333;
   }
-  .container {
+  header {
     display: flex;
-    gap: 20px;
+    justify-content: space-between;
+    align-items: center;
+    border-bottom: 2px solid #ddd;
+    padding-bottom: 10px;
+    margin-bottom: 20px;
+    background: white;
+    padding: 15px 20px;
+    margin: -20px -20px 20px -20px;
+    box-shadow: 0 1px 3px rgba(0,0,0,0.05);
   }
-  .font-test {
+  h1 {
+    margin: 0;
+    font-size: 20px;
+  }
+  .controls {
+    display: flex;
+    gap: 15px;
+    align-items: center;
+  }
+  .controls label {
+    font-weight: bold;
+    font-size: 14px;
+  }
+  .controls select {
+    padding: 5px;
+    border-radius: 4px;
     border: 1px solid #ccc;
-    padding: 10px;
-    width: 300px;
+  }
+  .layout-grid {
+    display: grid;
+    grid-template-columns: 1fr 1.2fr;
+    gap: 20px;
+    max-width: 1200px;
+    margin: 0 auto;
+  }
+  .panel {
+    border: 1px solid #ddd;
+    border-radius: 6px;
+    padding: 15px;
+    background: white;
+    box-shadow: 0 1px 3px rgba(0,0,0,0.05);
+  }
+  .panel h3 {
+    margin-top: 0;
+    border-bottom: 1px solid #eee;
+    padding-bottom: 8px;
+    font-size: 16px;
+    color: #555;
+  }
+  .interactive-panel {
+    grid-column: 1;
+  }
+  .results-panel {
+    grid-column: 2;
+    display: flex;
+    flex-direction: column;
+    gap: 20px;
   }
   textarea {
     width: 100%;
-    height: 100px;
-    font-size: 24px;
+    height: 120px;
+    font-size: 20px;
     font-family: "myFont";
+    box-sizing: border-box;
+    padding: 10px;
+    border: 1px solid #ccc;
+    border-radius: 4px;
+    resize: vertical;
   }
-  /* Classes for toggling features */
-  .calt textarea {
-    font-feature-settings: "calt" 1;
+  /* Classes for toggling features on container */
+  .calt textarea { font-feature-settings: "calt" 1; }
+  .default textarea { font-feature-settings: normal; }
+  .dgun textarea { font-feature-settings: "dgun" 1; }
+  
+  pre {
+    background: #f8f8f8;
+    padding: 10px;
+    border: 1px solid #eee;
+    border-radius: 4px;
+    font-family: monospace;
+    font-size: 11px;
+    overflow-x: auto;
+    margin: 10px 0 0 0;
+    white-space: pre-wrap;
   }
-  .default textarea {
-    font-feature-settings: normal;
-  }
-  .dgun textarea {
-    font-feature-settings: "dgun" 1;
+  canvas {
+    border: 1px solid #ccc;
+    background: white;
+    max-width: 100%;
+    display: block;
   }
 </style>
 <script src="node_modules/opentype.js/dist/opentype.js"></script>
@@ -39,31 +111,44 @@
 </head>
 <body>
 
-<h1>Digit Grouping Test</h1>
+<header>
+  <h1>Digit Grouping Test</h1>
+  <div class="controls">
+    <label for="font-choice">Font:</label>
+    <select id="font-choice">
+      <option value="patched-sample">sample.otf (patched)</option>
+      <option value="dg-roboto">RobotoDG Medium.ttf (unpatched)</option>
+    </select>
 
-<label for="font-choice">Font/Mode:</label>
-<select id="font-choice">
-  <option value="patched-sample">sample.otf (patched)</option>
-  <option value="dg-roboto">RobotoDG Medium.ttf (from DG/ - unpatched)</option>
-</select>
+    <label for="choice">Feature:</label>
+    <select id="choice">
+      <option value="default">Default</option>
+      <option value="calt">calt (Digit Grouping)</option>
+      <option value="dgun">dgun (Underscores)</option>
+    </select>
+  </div>
+</header>
 
-<label for="choice">Feature:</label>
-<select id="choice">
-  <option value="default">Default</option>
-  <option value="calt">calt (Digit Grouping)</option>
-  <option value="dgun">dgun (Underscores)</option>
-</select>
+<div class="layout-grid">
+  <div class="interactive-panel panel">
+    <h3>Interactive Test Area</h3>
+    <article id="textarea-container" class="default">
+      <textarea>123456789100010000123456</textarea>
+    </article>
+  </div>
 
-<article class="default">
-  <div class="container">
-    <div class="font-test">
-      <h3>Test Area</h3>
-      <!-- Textarea will be cloned here -->
+  <div class="results-panel">
+    <div class="canvas-panel panel">
+      <h3>Canvas 2D Render & Pixel Analysis</h3>
+      <div id="canvas-holder"></div>
+      <pre id="canvas-log"></pre>
+    </div>
+
+    <div class="dom-panel panel">
+      <div id="dom-verification-holder"></div>
     </div>
   </div>
-</article>
-
-<textarea>123456789100010000123456</textarea>
+</div>
 
 <script>
 async function init() {
@@ -105,19 +190,13 @@ async function init() {
 }
 
 function setupTest() {
-      // Put an editable textarea in each column
-      const textarea = document.getElementsByTagName('textarea')[0];
-      for (const block of document.querySelectorAll('.container .font-test')) {
-        const clone = textarea.cloneNode(true); // cloneNode(true) to copy content
-        block.append(clone);
-      }
-      textarea.remove(); // Remove the template textarea
-
-      // Dropdown to choose feature
+      // Dropdown to choose feature (applies to textarea container)
       document.querySelector('#choice').addEventListener('change', e => {
-        document.querySelector('article').className = e.target.value;
+        document.getElementById('textarea-container').className = e.target.value;
+        // Re-run tests when feature changes
+        runCanvasTest();
+        runDOMVerification();
       });
-      document.querySelector('#choice').dispatchEvent(new Event('change'));
 
       // Dropdown to choose font
       document.querySelector('#font-choice').addEventListener('change', e => {
@@ -126,154 +205,165 @@ function setupTest() {
         window.location.search = urlParams.toString();
       });
 
-      // Canvas test
-      async function runCanvasTest() {
-        await document.fonts.ready;
-        const canvas = document.createElement('canvas');
-        canvas.width = 600;
-        canvas.height = 150;
-        const ctx = canvas.getContext('2d', {willReadFrequently: true});
-        const text = '123456789';
-        const fontSize = 40;
+      // Initial run of tests
+      document.querySelector('#choice').dispatchEvent(new Event('change'));
+}
 
-        const x = 20;
-        const y = 80;
+async function runCanvasTest() {
+    await document.fonts.ready;
+    const holder = document.getElementById('canvas-holder');
+    const log = document.getElementById('canvas-log');
+    if (!holder || !log) return;
+    
+    holder.innerHTML = '';
+    log.textContent = '';
 
-        ctx.font = `${fontSize}px "myFont"`;
-        ctx.textBaseline = 'alphabetic';
-        ctx.fillStyle = 'black';
+    const canvas = document.createElement('canvas');
+    canvas.width = 600;
+    canvas.height = 120;
+    const ctx = canvas.getContext('2d', {willReadFrequently: true});
+    const text = '123456789';
+    const fontSize = 40;
+    const x = 20;
+    const y = 70;
 
-        // Ensure calt is active
-        canvas.style.fontFeatureSettings = '"calt" 1';
+    ctx.font = `${fontSize}px "myFont"`;
+    ctx.textBaseline = 'alphabetic';
+    ctx.fillStyle = 'black';
 
+    // Apply selected feature
+    const feature = document.getElementById('choice').value;
+    if (feature === 'default') {
+        canvas.style.fontFeatureSettings = 'normal';
+    } else {
+        canvas.style.fontFeatureSettings = `"${feature}" 1`;
+    }
 
-        ctx.clearRect(0, 0, canvas.width, canvas.height);
-        ctx.fillText(text, x, y);
+    ctx.clearRect(0, 0, canvas.width, canvas.height);
+    ctx.fillText(text, x, y);
 
-        document.body.appendChild(canvas);
-        const testResults = document.createElement('pre');
-        document.body.appendChild(testResults);
+    holder.appendChild(canvas);
 
-        // Pixel analysis to find glyph boundaries
-        const imageData = ctx.getImageData(0, 0, canvas.width, canvas.height);
-        const data = imageData.data;
-        const width = canvas.width;
-        const height = canvas.height;
+    // Pixel analysis to find glyph boundaries
+    const imageData = ctx.getImageData(0, 0, canvas.width, canvas.height);
+    const data = imageData.data;
+    const width = canvas.width;
+    const height = canvas.height;
 
-        // 1. Compute horizontal projection (ink per column)
-        // We scan only the middle/upper part of the digits to avoid underscores or baseline noise connecting them.
-        const projection = new Array(width).fill(0);
-        const scanStart = y - fontSize * 0.7; // Scan from 70% above baseline
-        const scanEnd = y - fontSize * 0.2;   // To 20% above baseline
+    // 1. Compute horizontal projection (ink per column)
+    const projection = new Array(width).fill(0);
+    const scanStart = y - fontSize * 0.7;
+    const scanEnd = y - fontSize * 0.2;
 
-        for (let col = 0; col < width; col++) {
-          for (let row = Math.floor(scanStart); row < Math.floor(scanEnd); row++) {
-            if (row < 0 || row >= height) continue;
-            const alpha = data[(row * width + col) * 4 + 3];
-            if (alpha > 30) projection[col] += alpha;
-          }
-        }
-
-        // 2. Identify glyph clusters
-        let clusters = [];
-        let inCluster = false;
-        let start = 0;
-        for (let col = 0; col < width; col++) {
-          const hasInk = projection[col] > 0;
-          if (hasInk && !inCluster) {
-            inCluster = true;
-            start = col;
-          } else if (!hasInk && inCluster) {
-            inCluster = false;
-            clusters.push({start, end: col - 1});
-          }
-        }
-
-        // If we still don't have 9, maybe some are touching. Try to split large clusters.
-        if (clusters.length > 0 && clusters.length < 9) {
-          const avgWidth = clusters.reduce((acc, c) => acc + (c.end - c.start), 0) / clusters.length;
-          const newClusters = [];
-          clusters.forEach(c => {
-            const cWidth = c.end - c.start;
-            if (cWidth > avgWidth * 1.6) {
-              // This cluster is likely 2 or 3 digits merged.
-              const numDigits = Math.round(cWidth / avgWidth);
-              for (let i = 0; i < numDigits; i++) {
-                newClusters.push({
-                  start: c.start + (i * cWidth / numDigits),
-                  end: c.start + ((i + 1) * cWidth / numDigits)
-                });
-              }
-            } else {
-              newClusters.push(c);
-            }
-          });
-          clusters = newClusters;
-        }
-
-        testResults.textContent = `Detected ${clusters.length} glyph clusters.\n`;
-
-        if (clusters.length === 9) {
-          const gaps = [];
-          for (let i = 0; i < clusters.length - 1; i++) {
-            gaps.push(clusters[i + 1].start - clusters[i].end);
-          }
-
-          testResults.textContent += `Gaps: [${gaps.join(', ')}]\n`;
-
-          const gapAt3 = gaps[2];
-          const gapAt6 = gaps[5];
-          const otherGaps = gaps.filter((_, i) => i !== 2 && i !== 5);
-          const avgOtherGap = otherGaps.reduce((a, b) => a + b, 0) / otherGaps.length;
-
-          testResults.textContent += `Avg normal gap: ${avgOtherGap.toFixed(2)}\n`;
-          testResults.textContent += `Gap after '3': ${gapAt3}\n`;
-          testResults.textContent += `Gap after '6': ${gapAt6}\n`;
-
-          const threshold = avgOtherGap * 1.5;
-          const isGrouped = gapAt3 > threshold && gapAt6 > threshold;
-
-          if (isGrouped) {
-            testResults.textContent += "PASSED: Larger gaps detected at grouping positions!\n";
-          } else {
-            testResults.textContent += "FAILED: Gaps are uniform. No grouping detected.\n";
-          }
-
-          // Visual markers for clusters
-          ctx.strokeStyle = 'rgba(0, 255, 0, 0.5)';
-          clusters.forEach(c => {
-            ctx.strokeRect(c.start, y - fontSize, c.end - c.start, fontSize + 10);
-          });
-        } else {
-          testResults.textContent += "FAILED: Could not isolate 9 individual digits. Check font size/overlap.\n";
-        }
-
-        // Check for ink below baseline (underscores)
-        let foundInkBelow = 0;
-        for (let row = y + 2; row < y + 15; row++) {
-          for (let col = 0; col < width; col++) {
-            const alpha = data[(row * width + col) * 4 + 3];
-            if (alpha > 32) foundInkBelow++;
-          }
-        }
-        testResults.textContent += `Ink pixels below baseline: ${foundInkBelow}\n`;
-        if (foundInkBelow > 10) {
-          testResults.textContent += "Detected: Underscores present.\n";
-        } else {
-          testResults.textContent += "Detected: No underscores (likely space grouping).\n";
-        }
+    for (let col = 0; col < width; col++) {
+      for (let row = Math.floor(scanStart); row < Math.floor(scanEnd); row++) {
+        if (row < 0 || row >= height) continue;
+        const alpha = data[(row * width + col) * 4 + 3];
+        if (alpha > 30) projection[col] += alpha;
       }
-      runCanvasTest();
-      runDOMVerification();
+    }
+
+    // 2. Identify glyph clusters
+    let clusters = [];
+    let inCluster = false;
+    let start = 0;
+    for (let col = 0; col < width; col++) {
+      const hasInk = projection[col] > 0;
+      if (hasInk && !inCluster) {
+        inCluster = true;
+        start = col;
+      } else if (!hasInk && inCluster) {
+        inCluster = false;
+        clusters.push({start, end: col - 1});
+      }
+    }
+
+    if (clusters.length > 0 && clusters.length < 9) {
+      const avgWidth = clusters.reduce((acc, c) => acc + (c.end - c.start), 0) / clusters.length;
+      const newClusters = [];
+      clusters.forEach(c => {
+        const cWidth = c.end - c.start;
+        if (cWidth > avgWidth * 1.6) {
+          const numDigits = Math.round(cWidth / avgWidth);
+          for (let i = 0; i < numDigits; i++) {
+            newClusters.push({
+              start: c.start + (i * cWidth / numDigits),
+              end: c.start + ((i + 1) * cWidth / numDigits)
+            });
+          }
+        } else {
+          newClusters.push(c);
+        }
+      });
+      clusters = newClusters;
+    }
+
+    let logContent = `Detected ${clusters.length} glyph clusters.\n`;
+
+    if (clusters.length === 9) {
+      const gaps = [];
+      for (let i = 0; i < clusters.length - 1; i++) {
+        gaps.push(clusters[i + 1].start - clusters[i].end);
+      }
+
+      logContent += `Gaps: [${gaps.join(', ')}]\n`;
+
+      const gapAt3 = gaps[2];
+      const gapAt6 = gaps[5];
+      const otherGaps = gaps.filter((_, i) => i !== 2 && i !== 5);
+      const avgOtherGap = otherGaps.reduce((a, b) => a + b, 0) / otherGaps.length;
+
+      logContent += `Avg normal gap: ${avgOtherGap.toFixed(2)}\n`;
+      logContent += `Gap after '3': ${gapAt3}\n`;
+      logContent += `Gap after '6': ${gapAt6}\n`;
+
+      const threshold = avgOtherGap * 1.5;
+      const isGrouped = gapAt3 > threshold && gapAt6 > threshold;
+
+      if (isGrouped) {
+        logContent += "PASSED: Larger gaps detected at grouping positions!\n";
+      } else {
+        logContent += "FAILED: Gaps are uniform. No grouping detected.\n";
+      }
+
+      // Visual markers
+      ctx.strokeStyle = 'rgba(0, 255, 0, 0.5)';
+      clusters.forEach(c => {
+        ctx.strokeRect(c.start, y - fontSize, c.end - c.start, fontSize + 10);
+      });
+    } else {
+      logContent += "FAILED: Could not isolate 9 individual digits. Check font size/overlap.\n";
+    }
+
+    // Check for ink below baseline (underscores)
+    let foundInkBelow = 0;
+    for (let row = y + 2; row < y + 15; row++) {
+      for (let col = 0; col < width; col++) {
+        const alpha = data[(row * width + col) * 4 + 3];
+        if (alpha > 32) foundInkBelow++;
+      }
+    }
+    logContent += `Ink pixels below baseline: ${foundInkBelow}\n`;
+    if (foundInkBelow > 10) {
+      logContent += "Detected: Underscores present.\n";
+    } else {
+      logContent += "Detected: No underscores (likely space grouping).\n";
+    }
+    
+    log.textContent = logContent;
 }
 
 async function runDOMVerification() {
   await document.fonts.ready;
+  const holder = document.getElementById('dom-verification-holder');
+  if (!holder) return;
+  holder.innerHTML = '';
+
   const container = document.createElement('div');
-  container.id = 'test-container';
-  container.style.fontSize = '40px';
+  container.style.fontSize = '32px';
   container.style.fontFamily = '"myFont"';
-  document.body.appendChild(container);
+  container.style.marginBottom = '10px';
+  holder.appendChild(container);
 
   const testText = '123456789 ';
 
@@ -281,35 +371,38 @@ async function runDOMVerification() {
   spanNormal.style.fontFeatureSettings = 'normal';
   spanNormal.textContent = testText;
 
-  const spanGrouped = document.createElement('span');
-  spanGrouped.style.fontFeatureSettings = '"calt" 1';
-  spanGrouped.textContent = testText;
+  const spanActive = document.createElement('span');
+  const feature = document.getElementById('choice').value;
+  if (feature === 'default') {
+      spanActive.style.fontFeatureSettings = 'normal';
+  } else {
+      spanActive.style.fontFeatureSettings = `"${feature}" 1`;
+  }
+  spanActive.textContent = testText;
 
   container.appendChild(spanNormal);
   container.appendChild(document.createElement('br'));
-  container.appendChild(spanGrouped);
+  container.appendChild(spanActive);
 
   const widthNormal = spanNormal.getBoundingClientRect().width;
-  const widthGrouped = spanGrouped.getBoundingClientRect().width;
+  const widthActive = spanActive.getBoundingClientRect().width;
 
   const resultsDiv = document.createElement('div');
   resultsDiv.id = 'dom-verification';
-  resultsDiv.style.marginTop = '20px';
-  resultsDiv.style.padding = '10px';
-  resultsDiv.style.border = '1px solid #000';
 
-  const diff = widthGrouped - widthNormal;
-  const percent = (diff / widthNormal * 100).toFixed(1);
+  const diff = widthActive - widthNormal;
+  const percent = widthNormal ? (diff / widthNormal * 100).toFixed(1) : 0;
+  
+  const featureLabel = feature === 'default' ? 'normal' : `"${feature}" 1`;
 
   resultsDiv.innerHTML = `
-    <h3>DOM Measurement Verification (Non-Canvas)</h3>
-    <p>Testing string: <code>${testText}</code></p>
-    <p>Normal Width: <strong id="width-normal">${widthNormal.toFixed(2)}px</strong></p>
-    <p>Grouped Width: <strong id="width-grouped">${widthGrouped.toFixed(2)}px</strong></p>
-    <p>Width Increase: <span id="width-diff" style="color: ${diff > 0 ? 'green' : 'red'}"><strong>${diff.toFixed(2)}px (${percent}%)</strong></span></p>
-    <p>Result: <strong id="verification-result">${diff > 0 ? '✅ PASSED (GPOS active)' : '❌ FAILED (GPOS inactive)'}</strong></p>
+    <h3 style="margin-top: 0;">DOM Measurement Verification (Non-Canvas)</h3>
+    <p style="margin: 5px 0;">Testing string: <code>${testText}</code></p>
+    <p style="margin: 5px 0;">Normal Width (normal): <strong>${widthNormal.toFixed(2)}px</strong></p>
+    <p style="margin: 5px 0;">Active Width (${featureLabel}): <strong>${widthActive.toFixed(2)}px</strong></p>
+    <p style="margin: 5px 0;">Width Diff: <strong style="color: ${diff !== 0 ? 'blue' : 'black'}">${diff.toFixed(2)}px (${percent}%)</strong></p>
   `;
-  document.body.appendChild(resultsDiv);
+  holder.appendChild(resultsDiv);
 }
 
 init();
