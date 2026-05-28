@@ -98,10 +98,10 @@ function testRobustMerging() {
         }
         console.log("PASS: 'calt' feature found in GSUB.");
 
-        // Verify it links to our 3 lookups (L1, L2, L3) -> (baseIdx, baseIdx+1, baseIdx+3)
+        // Verify it links to our 3 lookups (L1, L2_under, L3) -> (baseIdx, baseIdx+2, baseIdx+3) (default underscore grouping)
         const expectedCaltIndexes = [
             baseIdx,
-            baseIdx + 1,
+            baseIdx + 2,
             baseIdx + 3
         ];
         
@@ -111,29 +111,37 @@ function testRobustMerging() {
              console.log(`FAIL: 'calt' feature should end with lookup indexes ${expectedCaltIndexes}, found ${caltLookupIndexes}`);
              process.exit(1);
         }
-        console.log("PASS: 'calt' correctly links to our new lookups.");
+        console.log("PASS: 'calt' correctly links to our new underscore lookups.");
 
-        // 3b. Verify 'dgun' feature in GSUB
-        const dgun = gsub.features.find(f => f.tag === 'dgun');
-        if (!dgun) {
-            console.log("FAIL: 'dgun' feature missing in GSUB.");
+        // 3b. Verify 'dgsp' feature in GSUB
+        const dgsp = gsub.features.find(f => f.tag === 'dgsp');
+        if (!dgsp) {
+            console.log("FAIL: 'dgsp' feature missing in GSUB.");
             process.exit(1);
         }
-        console.log("PASS: 'dgun' feature found in GSUB.");
+        console.log("PASS: 'dgsp' feature found in GSUB.");
 
-        // Verify it links to our 3 lookups (L1, L2_under, L3) -> (baseIdx, baseIdx+2, baseIdx+3)
-        const expectedDgunIndexes = [
+        // Verify it links to our 3 lookups (L1, L2, L3) -> (baseIdx, baseIdx+1, baseIdx+3) (space grouping)
+        const expectedDgspIndexes = [
             baseIdx,
-            baseIdx + 2,
+            baseIdx + 1,
             baseIdx + 3
         ];
-        const dgunLookupIndexes = dgun.feature.lookupListIndexes;
-        const dgunLastThree = dgunLookupIndexes.slice(-3);
-        if (JSON.stringify(dgunLastThree) !== JSON.stringify(expectedDgunIndexes)) {
-             console.log(`FAIL: 'dgun' feature should end with lookup indexes ${expectedDgunIndexes}, found ${dgunLookupIndexes}`);
+        const dgspLookupIndexes = dgsp.feature.lookupListIndexes;
+        const dgspLastThree = dgspLookupIndexes.slice(-3);
+        if (JSON.stringify(dgspLastThree) !== JSON.stringify(expectedDgspIndexes)) {
+             console.log(`FAIL: 'dgsp' feature should end with lookup indexes ${expectedDgspIndexes}, found ${dgspLookupIndexes}`);
              process.exit(1);
         }
-        console.log("PASS: 'dgun' correctly links to our new lookups.");
+        console.log("PASS: 'dgsp' correctly links to our new space lookups.");
+
+        // 3c. Verify 'dgun' feature is NOT present in GSUB
+        const dgun = gsub.features.find(f => f.tag === 'dgun');
+        if (dgun) {
+            console.log("FAIL: 'dgun' feature should not be present in GSUB.");
+            process.exit(1);
+        }
+        console.log("PASS: 'dgun' feature not found in GSUB (as expected by default).");
 
         // 4. Verify Lookup Type 8 structure for space (lookup2)
         const chainLookupSpace = gsub.lookups[baseIdx + 1];
@@ -181,10 +189,72 @@ function testRobustMerging() {
     }
 }
 
+function testCustomOptions() {
+    console.log("\n--- Test: Custom Options Verification ---");
+    const ttfBuffer = fs.readFileSync('test_fonts/Roboto-Regular.ttf');
+    const arrayBuffer = ttfBuffer.buffer.slice(ttfBuffer.byteOffset, ttfBuffer.byteOffset + ttfBuffer.byteLength);
+
+    const originalFont = opentype.parse(arrayBuffer);
+    const originalGSUBLookupTypes = originalFont.tables.gsub ? originalFont.tables.gsub.lookups.map(l => l.lookupType) : [];
+    const baseIdx = originalGSUBLookupTypes.length;
+
+    try {
+        const patchedBuffer = DigitGrouper.patchFont(arrayBuffer, {
+            features: {
+                space: 'calt',
+                underscore: 'dgun'
+            }
+        });
+        const patchedFont = opentype.parse(patchedBuffer);
+        const gsub = patchedFont.tables.gsub;
+
+        // Verify 'calt' (linked to space)
+        const calt = gsub.features.find(f => f.tag === 'calt');
+        if (!calt) {
+            console.log("FAIL: 'calt' feature missing in GSUB under custom options.");
+            process.exit(1);
+        }
+        const expectedCaltIndexes = [baseIdx, baseIdx + 1, baseIdx + 3];
+        const caltLastThree = calt.feature.lookupListIndexes.slice(-3);
+        if (JSON.stringify(caltLastThree) !== JSON.stringify(expectedCaltIndexes)) {
+             console.log(`FAIL: (custom options) 'calt' should end with ${expectedCaltIndexes}, found ${calt.feature.lookupListIndexes}`);
+             process.exit(1);
+        }
+        console.log("PASS: (custom options) 'calt' correctly links to space lookups.");
+
+        // Verify 'dgun' (linked to underscore)
+        const dgun = gsub.features.find(f => f.tag === 'dgun');
+        if (!dgun) {
+            console.log("FAIL: 'dgun' feature missing in GSUB under custom options.");
+            process.exit(1);
+        }
+        const expectedDgunIndexes = [baseIdx, baseIdx + 2, baseIdx + 3];
+        const dgunLastThree = dgun.feature.lookupListIndexes.slice(-3);
+        if (JSON.stringify(dgunLastThree) !== JSON.stringify(expectedDgunIndexes)) {
+             console.log(`FAIL: (custom options) 'dgun' should end with ${expectedDgunIndexes}, found ${dgun.feature.lookupListIndexes}`);
+             process.exit(1);
+        }
+        console.log("PASS: (custom options) 'dgun' correctly links to underscore lookups.");
+
+        // Verify 'dgsp' is not present
+        const dgsp = gsub.features.find(f => f.tag === 'dgsp');
+        if (dgsp) {
+            console.log("FAIL: (custom options) 'dgsp' should not be present.");
+            process.exit(1);
+        }
+        console.log("PASS: (custom options) 'dgsp' correctly not present.");
+
+    } catch (e) {
+        console.log("FAIL: Custom options test failed: " + e.stack);
+        process.exit(1);
+    }
+}
+
 async function runTests() {
     try {
         await testWoff2();
         testRobustMerging();
+        testCustomOptions();
         console.log("\nAll tests passed successfully (full scope covered).");
     } catch (e) {
         console.error("Test execution failed:", e);

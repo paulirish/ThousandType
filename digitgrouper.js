@@ -95,12 +95,17 @@
         font.glyphNames.names.push(sepUnderscoreGlyph.name);
     }
 
-    function buildDigitGroupingGSUBTable(font, glyphMap, originalGSUBLookupBlobs) {
+    function buildDigitGroupingGSUBTable(font, glyphMap, originalGSUBLookupBlobs, options = {}) {
         const digitGlyphs = ['zero', 'one', 'two', 'three', 'four', 'five', 'six', 'seven', 'eight', 'nine'];
         const digitGlyphIds = digitGlyphs.map(name => font.nameToGlyphIndex(name)).filter(id => id !== -1);
         if (digitGlyphIds.length === 0) {
              throw new Error("No digit glyphs found in font");
         }
+
+        const featuresConfig = Object.assign({
+            space: 'dgsp',
+            underscore: 'calt'
+        }, options.features);
 
         let scripts = [];
         let features = [];
@@ -178,19 +183,41 @@
         const l3Index = lookups.length;
         lookups.push(lookup3);
 
-        let caltRecord = features.find(f => f.tag === FEATURE_CALT);
-        if (!caltRecord) {
-            caltRecord = { tag: FEATURE_CALT, feature: { featureParams: 0, lookupListIndexes: [] } };
-            features.push(caltRecord);
-        }
-        caltRecord.feature.lookupListIndexes.push(l1Index, l2Index, l3Index);
+        const featureLookupsMap = {};
 
-        let dgunRecord = features.find(f => f.tag === FEATURE_DGUN);
-        if (!dgunRecord) {
-            dgunRecord = { tag: FEATURE_DGUN, feature: { featureParams: 0, lookupListIndexes: [] } };
-            features.push(dgunRecord);
+        function addLookupsToFeature(tag, lookupIndices) {
+            if (!tag || typeof tag !== 'string') return;
+            if (tag.length !== 4) {
+                 throw new Error(`Invalid OpenType feature tag: "${tag}". Must be exactly 4 characters.`);
+            }
+            if (!featureLookupsMap[tag]) {
+                featureLookupsMap[tag] = [];
+            }
+            featureLookupsMap[tag].push(...lookupIndices);
         }
-        dgunRecord.feature.lookupListIndexes.push(l1Index, l2UnderIndex, l3Index);
+
+        if (featuresConfig.space) {
+            addLookupsToFeature(featuresConfig.space, [l1Index, l2Index, l3Index]);
+        }
+
+        if (featuresConfig.underscore) {
+            addLookupsToFeature(featuresConfig.underscore, [l1Index, l2UnderIndex, l3Index]);
+        }
+
+        const activeFeatureRecords = [];
+        for (const [tag, lookupIndices] of Object.entries(featureLookupsMap)) {
+            let record = features.find(f => f.tag === tag);
+            if (!record) {
+                record = { tag: tag, feature: { featureParams: 0, lookupListIndexes: [] } };
+                features.push(record);
+            }
+            lookupIndices.forEach(idx => {
+                if (!record.feature.lookupListIndexes.includes(idx)) {
+                    record.feature.lookupListIndexes.push(idx);
+                }
+            });
+            activeFeatureRecords.push(record);
+        }
 
         function addFeatureToAllScripts(scriptsList, featureIdx) {
              scriptsList.forEach(s => {
@@ -209,32 +236,40 @@
             });
         }
 
-        addFeatureToAllScripts(scripts, features.indexOf(caltRecord));
-        addFeatureToAllScripts(scripts, features.indexOf(dgunRecord));
+        activeFeatureRecords.forEach(record => {
+             addFeatureToAllScripts(scripts, features.indexOf(record));
+        });
 
         try {
             return writeGSUBTable(scripts, features, lookups);
         } catch (e) {
             console.warn("Failed to merge existing GSUB. Overwriting with minimal GSUB.", e);
 
+            const cleanFeatures = [];
+            const cleanFeatureIndexes = [];
+            let featIdx = 0;
+
+            for (const [tag, lookupIndices] of Object.entries(featureLookupsMap)) {
+                const mappedIndices = lookupIndices.map(idx => {
+                    if (idx === l1Index) return 0;
+                    if (idx === l2Index) return 1;
+                    if (idx === l2UnderIndex) return 2;
+                    if (idx === l3Index) return 3;
+                });
+                cleanFeatures.push({
+                    tag: tag,
+                    feature: { featureParams: 0, lookupListIndexes: mappedIndices }
+                });
+                cleanFeatureIndexes.push(featIdx++);
+            }
+
             const cleanScripts = [{
                 tag: 'DFLT',
                 script: {
-                    defaultLangSys: { requiredFeatureIndex: 0xffff, featureIndexes: [0, 1] },
+                    defaultLangSys: { requiredFeatureIndex: 0xffff, featureIndexes: cleanFeatureIndexes },
                     langSysRecords: []
                 }
             }];
-
-            const cleanFeatures = [
-                {
-                    tag: FEATURE_CALT,
-                    feature: { featureParams: 0, lookupListIndexes: [0, 1, 3] }
-                },
-                {
-                    tag: FEATURE_DGUN,
-                    feature: { featureParams: 0, lookupListIndexes: [0, 2, 3] }
-                }
-            ];
 
             const cleanLookups = [lookup1, lookup2, lookup2_underscore, lookup3];
             return writeGSUBTable(cleanScripts, cleanFeatures, cleanLookups);
@@ -262,7 +297,7 @@
         return fontBuffer;
     }
 
-    function patchFont(arrayBuffer) {
+    function patchFont(arrayBuffer, options = {}) {
         if (!opentype) throw new Error("opentype.js is required");
 
         const view = new DataView(arrayBuffer);
@@ -290,7 +325,7 @@
             }
         }
 
-        const gsubData = buildDigitGroupingGSUBTable(font, glyphMap, originalGSUBLookupBlobs);
+        const gsubData = buildDigitGroupingGSUBTable(font, glyphMap, originalGSUBLookupBlobs, options);
         let fontBuffer = serializeBaseFont(font);
 
         fontBuffer = injectTable(fontBuffer, 'GSUB', gsubData);
@@ -599,7 +634,7 @@
      * @param {ArrayBuffer} arrayBuffer - The input font buffer.
      * @returns {Promise<ArrayBuffer>} - The patched font buffer.
      */
-    async function patchFontAsync(arrayBuffer) {
+    async function patchFontAsync(arrayBuffer, options = {}) {
         if (!opentype) throw new Error("opentype.js is required");
 
         const view = new DataView(arrayBuffer);
@@ -620,7 +655,7 @@
             workingBuffer = decompressed.buffer.slice(decompressed.byteOffset, decompressed.byteOffset + decompressed.byteLength);
         }
 
-        const patchedBuffer = patchFont(workingBuffer);
+        const patchedBuffer = patchFont(workingBuffer, options);
 
         if (isWoff2) {
             const recompressed = await wawoff2.compress(new Uint8Array(patchedBuffer));
