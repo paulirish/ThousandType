@@ -1,0 +1,1545 @@
+[
+  {
+    "table": "gsub",
+    "testName": "tables/gsub.mjs > can parse a GSUB header",
+    "type": "parse",
+    "subtableOnly": false,
+    "inputHex": "00010000000A000C000E000000000000",
+    "expected": {
+      "version": 1,
+      "scripts": [],
+      "features": [],
+      "lookups": []
+    }
+  },
+  {
+    "table": "gsub",
+    "testName": "tables/gsub.mjs > can parse a GSUB header with null pointers",
+    "type": "parse",
+    "subtableOnly": false,
+    "inputHex": "00010000000000000000",
+    "expected": {
+      "version": 1,
+      "scripts": [],
+      "features": [],
+      "lookups": []
+    }
+  },
+  {
+    "table": "gsub",
+    "testName": "tables/gsub.mjs > can parse lookup1 substFormat 1",
+    "type": "parse",
+    "subtableOnly": true,
+    "lookupType": 1,
+    "inputHex": "0001000600C000020001004E00580000",
+    "expected": {
+      "substFormat": 1,
+      "coverage": {
+        "format": 2,
+        "ranges": [
+          {
+            "start": 78,
+            "end": 88,
+            "index": 0
+          }
+        ]
+      },
+      "deltaGlyphId": 192
+    }
+  },
+  {
+    "table": "gsub",
+    "testName": "tables/gsub.mjs > can parse lookup1 substFormat 2",
+    "type": "parse",
+    "subtableOnly": true,
+    "lookupType": 1,
+    "inputHex": "0002000E000401310135013E014300010004003C0040004B004F",
+    "expected": {
+      "substFormat": 2,
+      "coverage": {
+        "format": 1,
+        "glyphs": [
+          60,
+          64,
+          75,
+          79
+        ]
+      },
+      "substitute": [
+        305,
+        309,
+        318,
+        323
+      ]
+    }
+  },
+  {
+    "table": "gsub",
+    "testName": "tables/gsub.mjs > can parse lookup2",
+    "type": "parse",
+    "subtableOnly": true,
+    "lookupType": 2,
+    "inputHex": "000100080001000E0001000100F10003001A001A001D",
+    "expected": {
+      "substFormat": 1,
+      "coverage": {
+        "format": 1,
+        "glyphs": [
+          241
+        ]
+      },
+      "sequences": [
+        [
+          26,
+          26,
+          29
+        ]
+      ]
+    }
+  },
+  {
+    "table": "gsub",
+    "testName": "tables/gsub.mjs > can parse lookup3",
+    "type": "parse",
+    "subtableOnly": true,
+    "lookupType": 3,
+    "inputHex": "000100080001000E00010001003A000200C900CA",
+    "expected": {
+      "substFormat": 1,
+      "coverage": {
+        "format": 1,
+        "glyphs": [
+          58
+        ]
+      },
+      "alternateSets": [
+        [
+          201,
+          202
+        ]
+      ]
+    }
+  },
+  {
+    "table": "gsub",
+    "testName": "tables/gsub.mjs > can parse lookup4",
+    "type": "parse",
+    "subtableOnly": true,
+    "lookupType": 4,
+    "inputHex": "0001000A000200140020000200010019001A000000010004015B00030028001700020006000E00F10003001A001D00F00002001D",
+    "expected": {
+      "substFormat": 1,
+      "coverage": {
+        "format": 2,
+        "ranges": [
+          {
+            "start": 25,
+            "end": 26,
+            "index": 0
+          }
+        ]
+      },
+      "ligatureSets": [
+        [
+          {
+            "ligGlyph": 347,
+            "components": [
+              40,
+              23
+            ]
+          }
+        ],
+        [
+          {
+            "ligGlyph": 241,
+            "components": [
+              26,
+              29
+            ]
+          },
+          {
+            "ligGlyph": 240,
+            "components": [
+              29
+            ]
+          }
+        ]
+      ]
+    }
+  },
+  {
+    "table": "gsub",
+    "testName": "tables/gsub.mjs > can parse lookup5 substFormat 1",
+    "type": "parse",
+    "subtableOnly": true,
+    "lookupType": 5,
+    "inputHex": "0001000A000200120020000100020028005D0001000400020001005D000000010001000400020001002800010001",
+    "expected": {
+      "substFormat": 1,
+      "coverage": {
+        "format": 1,
+        "glyphs": [
+          40,
+          93
+        ]
+      },
+      "ruleSets": [
+        [
+          {
+            "input": [
+              93
+            ],
+            "lookupRecords": [
+              {
+                "sequenceIndex": 0,
+                "lookupListIndex": 1
+              }
+            ]
+          }
+        ],
+        [
+          {
+            "input": [
+              40
+            ],
+            "lookupRecords": [
+              {
+                "sequenceIndex": 1,
+                "lookupListIndex": 1
+              }
+            ]
+          }
+        ]
+      ]
+    }
+  },
+  {
+    "table": "gsub",
+    "testName": "tables/gsub.mjs > can parse lookup5 substFormat 2",
+    "type": "parse",
+    "subtableOnly": true,
+    "lookupType": 5,
+    "inputHex": "00020010001C000400000000003200400001000400300031004000410002000300300031000200400041000300D200D3000100010004000200010001000100010001000400020001000100010002",
+    "expected": {
+      "substFormat": 2,
+      "coverage": {
+        "format": 1,
+        "glyphs": [
+          48,
+          49,
+          64,
+          65
+        ]
+      },
+      "classDef": {
+        "format": 2,
+        "ranges": [
+          {
+            "start": 48,
+            "end": 49,
+            "classId": 2
+          },
+          {
+            "start": 64,
+            "end": 65,
+            "classId": 3
+          },
+          {
+            "start": 210,
+            "end": 211,
+            "classId": 1
+          }
+        ]
+      },
+      "classSets": [
+        null,
+        null,
+        [
+          {
+            "classes": [
+              1
+            ],
+            "lookupRecords": [
+              {
+                "sequenceIndex": 1,
+                "lookupListIndex": 1
+              }
+            ]
+          }
+        ],
+        [
+          {
+            "classes": [
+              1
+            ],
+            "lookupRecords": [
+              {
+                "sequenceIndex": 1,
+                "lookupListIndex": 2
+              }
+            ]
+          }
+        ]
+      ]
+    }
+  },
+  {
+    "table": "gsub",
+    "testName": "tables/gsub.mjs > can parse lookup5 substFormat 3",
+    "type": "parse",
+    "subtableOnly": true,
+    "lookupType": 5,
+    "inputHex": "00030003000200140030005200000001000200020001000C00330035003700380039003B003C003D004100420045004A0001000F003200340036003A003E003F00400043004400450046004700480049004B000100050038003B00410042004A",
+    "expected": {
+      "substFormat": 3,
+      "coverages": [
+        {
+          "format": 1,
+          "glyphs": [
+            51,
+            53,
+            55,
+            56,
+            57,
+            59,
+            60,
+            61,
+            65,
+            66,
+            69,
+            74
+          ]
+        },
+        {
+          "format": 1,
+          "glyphs": [
+            50,
+            52,
+            54,
+            58,
+            62,
+            63,
+            64,
+            67,
+            68,
+            69,
+            70,
+            71,
+            72,
+            73,
+            75
+          ]
+        },
+        {
+          "format": 1,
+          "glyphs": [
+            56,
+            59,
+            65,
+            66,
+            74
+          ]
+        }
+      ],
+      "lookupRecords": [
+        {
+          "sequenceIndex": 0,
+          "lookupListIndex": 1
+        },
+        {
+          "sequenceIndex": 2,
+          "lookupListIndex": 2
+        }
+      ]
+    }
+  },
+  {
+    "table": "gsub",
+    "testName": "tables/gsub.mjs > can parse lookup6 substFormat1",
+    "type": "parse",
+    "subtableOnly": true,
+    "lookupType": 6,
+    "inputHex": "000100080001000E00010001000F000100040001000E00010000000100000001",
+    "expected": {
+      "substFormat": 1,
+      "coverage": {
+        "format": 1,
+        "glyphs": [
+          15
+        ]
+      },
+      "chainRuleSets": [
+        [
+          {
+            "backtrack": [
+              14
+            ],
+            "input": [],
+            "lookahead": [],
+            "lookupRecords": [
+              {
+                "sequenceIndex": 0,
+                "lookupListIndex": 1
+              }
+            ]
+          }
+        ]
+      ]
+    }
+  },
+  {
+    "table": "gsub",
+    "testName": "tables/gsub.mjs > can parse lookup6 substFormat1 with all rule set properties",
+    "type": "parse",
+    "subtableOnly": true,
+    "lookupType": 6,
+    "inputHex": "000100080001000E00010001000F000100040001000E0002004800010042000100000001",
+    "expected": {
+      "substFormat": 1,
+      "coverage": {
+        "format": 1,
+        "glyphs": [
+          15
+        ]
+      },
+      "chainRuleSets": [
+        [
+          {
+            "backtrack": [
+              14
+            ],
+            "input": [
+              72
+            ],
+            "lookahead": [
+              66
+            ],
+            "lookupRecords": [
+              {
+                "sequenceIndex": 0,
+                "lookupListIndex": 1
+              }
+            ]
+          }
+        ]
+      ]
+    }
+  },
+  {
+    "table": "gsub",
+    "testName": "tables/gsub.mjs > can parse lookup6 substFormat3",
+    "type": "parse",
+    "subtableOnly": true,
+    "lookupType": 6,
+    "inputHex": "00030002001800220001002C00020032003C00010000003200020001068206910000000200010505052600000001000103AB0002000106820691000000020001050505260000",
+    "expected": {
+      "substFormat": 3,
+      "backtrackCoverage": [
+        {
+          "format": 2,
+          "ranges": [
+            {
+              "start": 1666,
+              "end": 1681,
+              "index": 0
+            }
+          ]
+        },
+        {
+          "format": 2,
+          "ranges": [
+            {
+              "start": 1285,
+              "end": 1318,
+              "index": 0
+            }
+          ]
+        }
+      ],
+      "inputCoverage": [
+        {
+          "format": 1,
+          "glyphs": [
+            939
+          ]
+        }
+      ],
+      "lookaheadCoverage": [
+        {
+          "format": 2,
+          "ranges": [
+            {
+              "start": 1666,
+              "end": 1681,
+              "index": 0
+            }
+          ]
+        },
+        {
+          "format": 2,
+          "ranges": [
+            {
+              "start": 1285,
+              "end": 1318,
+              "index": 0
+            }
+          ]
+        }
+      ],
+      "lookupRecords": [
+        {
+          "sequenceIndex": 0,
+          "lookupListIndex": 50
+        }
+      ]
+    }
+  },
+  {
+    "table": "gsub",
+    "testName": "tables/gsub.mjs > can parse lookup7 subtable format 1",
+    "type": "parse",
+    "subtableOnly": true,
+    "lookupType": 7,
+    "inputHex": "00010001000000080001000600C000020001004E00580000",
+    "expected": {
+      "extension": {
+        "substFormat": 1,
+        "coverage": {
+          "format": 2,
+          "ranges": [
+            {
+              "start": 78,
+              "end": 88,
+              "index": 0
+            }
+          ]
+        },
+        "deltaGlyphId": 192
+      },
+      "lookupType": 1,
+      "substFormat": 1
+    }
+  },
+  {
+    "table": "gsub",
+    "testName": "tables/gsub.mjs > can parse lookup8",
+    "type": "parse",
+    "subtableOnly": true,
+    "lookupType": 8,
+    "inputHex": "000100680001000000010026000C00A700B900C500D400EA00F200FD010D011B012B013B01410001001F00A500A900AA00E2016701680169016D016E01700183018401850189018A018C019F01A001A101A201A301A401A501A601A701A801A901AA01AB01AC01EC0001000C00A600B700C300D200E900F100FC010C01190129013A0140",
+    "expected": {
+      "substFormat": 1,
+      "coverage": {
+        "format": 1,
+        "glyphs": [
+          166,
+          183,
+          195,
+          210,
+          233,
+          241,
+          252,
+          268,
+          281,
+          297,
+          314,
+          320
+        ]
+      },
+      "backtrackCoverage": [
+        null
+      ],
+      "lookaheadCoverage": [
+        {
+          "format": 1,
+          "glyphs": [
+            165,
+            169,
+            170,
+            226,
+            359,
+            360,
+            361,
+            365,
+            366,
+            368,
+            387,
+            388,
+            389,
+            393,
+            394,
+            396,
+            415,
+            416,
+            417,
+            418,
+            419,
+            420,
+            421,
+            422,
+            423,
+            424,
+            425,
+            426,
+            427,
+            428,
+            492
+          ]
+        }
+      ],
+      "substitutes": [
+        167,
+        185,
+        197,
+        212,
+        234,
+        242,
+        253,
+        269,
+        283,
+        299,
+        315,
+        321
+      ]
+    }
+  },
+  {
+    "table": "gsub",
+    "testName": "tables/gsub.mjs > should write a simple GSUB table + lookup type 4",
+    "type": "write",
+    "subtableOnly": false,
+    "input": {
+      "version": 1,
+      "scripts": [
+        {
+          "tag": "DFLT",
+          "script": {
+            "defaultLangSys": {
+              "reserved": 0,
+              "reqFeatureIndex": 65535,
+              "featureIndexes": [
+                0
+              ]
+            },
+            "langSysRecords": []
+          }
+        }
+      ],
+      "features": [
+        {
+          "tag": "liga",
+          "feature": {
+            "featureParams": 0,
+            "lookupListIndexes": [
+              0
+            ]
+          }
+        }
+      ],
+      "lookups": [
+        {
+          "lookupType": 4,
+          "lookupFlag": 0,
+          "subtables": [
+            {
+              "substFormat": 1,
+              "coverage": {
+                "format": 1,
+                "glyphs": [
+                  24,
+                  26
+                ]
+              },
+              "ligatureSets": [
+                [
+                  {
+                    "ligGlyph": 1162,
+                    "components": [
+                      52,
+                      52
+                    ]
+                  },
+                  {
+                    "ligGlyph": 1156,
+                    "components": [
+                      24
+                    ]
+                  },
+                  {
+                    "ligGlyph": 1155,
+                    "components": [
+                      52
+                    ]
+                  }
+                ],
+                [
+                  {
+                    "ligGlyph": 1165,
+                    "components": [
+                      29
+                    ]
+                  }
+                ]
+              ]
+            }
+          ]
+        }
+      ]
+    },
+    "expectedHex": "00010000000A001E002C000144464C540008000400000000FFFF0001000000016C69676100080000000100000001000400040000000100080001000A00020012002E000100020018001A0003000800100016048A00030034003404840002001804830002003400010004048D0002001D"
+  },
+  {
+    "table": "gsub",
+    "testName": "tables/gsub.mjs > can write a lookup with coverage table format 2",
+    "type": "write",
+    "subtableOnly": true,
+    "lookupType": 1,
+    "input": {
+      "substFormat": 1,
+      "coverage": {
+        "format": 2,
+        "ranges": [
+          {
+            "start": 25,
+            "end": 26,
+            "index": 0
+          },
+          {
+            "start": 78,
+            "end": 87,
+            "index": 2
+          },
+          {
+            "start": 96,
+            "end": 99,
+            "index": 12
+          }
+        ]
+      },
+      "deltaGlyphId": 192
+    },
+    "expectedHex": "0001000600C0000200030019001A0000004E0057000200600063000C"
+  },
+  {
+    "table": "gsub",
+    "testName": "tables/gsub.mjs > can write lookup1 substFormat 1",
+    "type": "write",
+    "subtableOnly": true,
+    "lookupType": 1,
+    "input": {
+      "substFormat": 1,
+      "coverage": {
+        "format": 1,
+        "glyphs": [
+          60,
+          64,
+          75,
+          79
+        ]
+      },
+      "deltaGlyphId": 192
+    },
+    "expectedHex": "0001000600C000010004003C0040004B004F"
+  },
+  {
+    "table": "gsub",
+    "testName": "tables/gsub.mjs > can write lookup1 substFormat 2",
+    "type": "write",
+    "subtableOnly": true,
+    "lookupType": 1,
+    "input": {
+      "substFormat": 2,
+      "coverage": {
+        "format": 1,
+        "glyphs": [
+          60,
+          64,
+          75,
+          79
+        ]
+      },
+      "substitute": [
+        305,
+        309,
+        318,
+        323
+      ]
+    },
+    "expectedHex": "0002000E000401310135013E014300010004003C0040004B004F"
+  },
+  {
+    "table": "gsub",
+    "testName": "tables/gsub.mjs > can write lookup2",
+    "type": "write",
+    "subtableOnly": true,
+    "lookupType": 2,
+    "input": {
+      "substFormat": 1,
+      "coverage": {
+        "format": 1,
+        "glyphs": [
+          241
+        ]
+      },
+      "sequences": [
+        [
+          26,
+          26,
+          29
+        ]
+      ]
+    },
+    "expectedHex": "000100080001000E0001000100F10003001A001A001D"
+  },
+  {
+    "table": "gsub",
+    "testName": "tables/gsub.mjs > can write lookup3",
+    "type": "write",
+    "subtableOnly": true,
+    "lookupType": 3,
+    "input": {
+      "substFormat": 1,
+      "coverage": {
+        "format": 1,
+        "glyphs": [
+          58
+        ]
+      },
+      "alternateSets": [
+        [
+          201,
+          202
+        ]
+      ]
+    },
+    "expectedHex": "000100080001000E00010001003A000200C900CA"
+  },
+  {
+    "table": "gsub",
+    "testName": "tables/gsub.mjs > can write lookup5 substFormat1",
+    "type": "write",
+    "subtableOnly": true,
+    "lookupType": 5,
+    "input": {
+      "substFormat": 1,
+      "coverage": {
+        "format": 1,
+        "glyphs": [
+          40,
+          93
+        ]
+      },
+      "ruleSets": [
+        [
+          {
+            "input": [
+              93
+            ],
+            "lookupRecords": [
+              {
+                "sequenceIndex": 0,
+                "lookupListIndex": 1
+              }
+            ]
+          }
+        ],
+        [
+          {
+            "input": [
+              40
+            ],
+            "lookupRecords": [
+              {
+                "sequenceIndex": 1,
+                "lookupListIndex": 1
+              }
+            ]
+          }
+        ]
+      ]
+    },
+    "expectedHex": "0001000A000200120020000100020028005D0001000400020001005D000000010001000400020001002800010001"
+  },
+  {
+    "table": "gsub",
+    "testName": "tables/gsub.mjs > can write lookup5 substFormat2",
+    "type": "write",
+    "subtableOnly": true,
+    "lookupType": 5,
+    "input": {
+      "substFormat": 2,
+      "coverage": {
+        "format": 1,
+        "glyphs": [
+          48,
+          49,
+          64,
+          65
+        ]
+      },
+      "classDef": {
+        "format": 2,
+        "ranges": [
+          {
+            "start": 48,
+            "end": 49,
+            "classId": 2
+          },
+          {
+            "start": 64,
+            "end": 65,
+            "classId": 3
+          },
+          {
+            "start": 210,
+            "end": 211,
+            "classId": 1
+          }
+        ]
+      },
+      "classSets": [
+        null,
+        null,
+        [
+          {
+            "classes": [
+              1
+            ],
+            "lookupRecords": [
+              {
+                "sequenceIndex": 1,
+                "lookupListIndex": 1
+              }
+            ]
+          }
+        ],
+        [
+          {
+            "classes": [
+              1
+            ],
+            "lookupRecords": [
+              {
+                "sequenceIndex": 1,
+                "lookupListIndex": 2
+              }
+            ]
+          }
+        ]
+      ]
+    },
+    "expectedHex": "00020010001C000400000000003200400001000400300031004000410002000300300031000200400041000300D200D3000100010004000200010001000100010001000400020001000100010002"
+  },
+  {
+    "table": "gsub",
+    "testName": "tables/gsub.mjs > can write lookup5 substFormat3",
+    "type": "write",
+    "subtableOnly": true,
+    "lookupType": 5,
+    "input": {
+      "substFormat": 3,
+      "coverages": [
+        {
+          "format": 1,
+          "glyphs": [
+            51,
+            53,
+            55,
+            56,
+            57,
+            59,
+            60,
+            61,
+            65,
+            66,
+            69,
+            74
+          ]
+        },
+        {
+          "format": 1,
+          "glyphs": [
+            50,
+            52,
+            54,
+            58,
+            62,
+            63,
+            64,
+            67,
+            68,
+            69,
+            70,
+            71,
+            72,
+            73,
+            75
+          ]
+        },
+        {
+          "format": 1,
+          "glyphs": [
+            56,
+            59,
+            65,
+            66,
+            74
+          ]
+        }
+      ],
+      "lookupRecords": [
+        {
+          "sequenceIndex": 0,
+          "lookupListIndex": 1
+        },
+        {
+          "sequenceIndex": 2,
+          "lookupListIndex": 2
+        }
+      ]
+    },
+    "expectedHex": "00030003000200140030005200000001000200020001000C00330035003700380039003B003C003D004100420045004A0001000F003200340036003A003E003F00400043004400450046004700480049004B000100050038003B00410042004A"
+  },
+  {
+    "table": "gsub",
+    "testName": "tables/gsub.mjs > can write lookup6 substFormat1",
+    "type": "write",
+    "subtableOnly": true,
+    "lookupType": 6,
+    "input": {
+      "substFormat": 1,
+      "coverage": {
+        "format": 1,
+        "glyphs": [
+          15
+        ]
+      },
+      "chainRuleSets": [
+        [
+          {
+            "backtrack": [
+              14
+            ],
+            "input": [],
+            "lookahead": [],
+            "lookupRecords": [
+              {
+                "sequenceIndex": 0,
+                "lookupListIndex": 1
+              }
+            ]
+          }
+        ]
+      ]
+    },
+    "expectedHex": "000100080001000E00010001000F000100040001000E00010000000100000001"
+  },
+  {
+    "table": "gsub",
+    "testName": "tables/gsub.mjs > can write lookup6 substFormat1 with all rule set properties",
+    "type": "write",
+    "subtableOnly": true,
+    "lookupType": 6,
+    "input": {
+      "substFormat": 1,
+      "coverage": {
+        "format": 1,
+        "glyphs": [
+          15
+        ]
+      },
+      "chainRuleSets": [
+        [
+          {
+            "backtrack": [
+              14
+            ],
+            "input": [
+              72
+            ],
+            "lookahead": [
+              66
+            ],
+            "lookupRecords": [
+              {
+                "sequenceIndex": 0,
+                "lookupListIndex": 1
+              }
+            ]
+          }
+        ]
+      ]
+    },
+    "expectedHex": "000100080001000E00010001000F000100040001000E0002004800010042000100000001"
+  },
+  {
+    "table": "gsub",
+    "testName": "tables/gsub.mjs > can write lookup6 substFormat3",
+    "type": "write",
+    "subtableOnly": true,
+    "lookupType": 6,
+    "input": {
+      "substFormat": 3,
+      "backtrackCoverage": [
+        {
+          "format": 2,
+          "ranges": [
+            {
+              "start": 1666,
+              "end": 1681,
+              "index": 0
+            }
+          ]
+        },
+        {
+          "format": 2,
+          "ranges": [
+            {
+              "start": 1285,
+              "end": 1318,
+              "index": 0
+            }
+          ]
+        }
+      ],
+      "inputCoverage": [
+        {
+          "format": 1,
+          "glyphs": [
+            939
+          ]
+        }
+      ],
+      "lookaheadCoverage": [
+        {
+          "format": 2,
+          "ranges": [
+            {
+              "start": 1666,
+              "end": 1681,
+              "index": 0
+            }
+          ]
+        },
+        {
+          "format": 2,
+          "ranges": [
+            {
+              "start": 1285,
+              "end": 1318,
+              "index": 0
+            }
+          ]
+        }
+      ],
+      "lookupRecords": [
+        {
+          "sequenceIndex": 0,
+          "lookupListIndex": 50
+        }
+      ]
+    },
+    "expectedHex": "00030002001800220001002C00020032003C00010000003200020001068206910000000200010505052600000001000103AB0002000106820691000000020001050505260000"
+  },
+  {
+    "table": "gpos",
+    "testName": "tables/gpos.mjs > can parse a GPOS header",
+    "type": "parse",
+    "subtableOnly": false,
+    "inputHex": "00010000000A000C000E000000000000",
+    "expected": {
+      "version": 1,
+      "scripts": [],
+      "features": [],
+      "lookups": []
+    }
+  },
+  {
+    "table": "gpos",
+    "testName": "tables/gpos.mjs > can parse a GPOS header with null pointers",
+    "type": "parse",
+    "subtableOnly": false,
+    "inputHex": "00010000000000000000",
+    "expected": {
+      "version": 1,
+      "scripts": [],
+      "features": [],
+      "lookups": []
+    }
+  },
+  {
+    "table": "gpos",
+    "testName": "tables/gpos.mjs > can parse lookup1 SinglePosFormat1",
+    "type": "parse",
+    "subtableOnly": true,
+    "lookupType": 1,
+    "inputHex": "000100080002FFB00002000101B301BC0000",
+    "expected": {
+      "posFormat": 1,
+      "coverage": {
+        "format": 2,
+        "ranges": [
+          {
+            "start": 435,
+            "end": 444,
+            "index": 0
+          }
+        ]
+      },
+      "value": {
+        "yPlacement": -80
+      }
+    }
+  },
+  {
+    "table": "gpos",
+    "testName": "tables/gpos.mjs > can parse lookup1 SinglePosFormat1 with ValueFormat Table and ValueRecord",
+    "type": "parse",
+    "subtableOnly": true,
+    "lookupType": 1,
+    "inputHex": "0001000E0099005000D2001800200002000100C800D10000000B000F00015540000B000F00015540",
+    "expected": {
+      "posFormat": 1,
+      "coverage": {
+        "format": 2,
+        "ranges": [
+          {
+            "start": 200,
+            "end": 209,
+            "index": 0
+          }
+        ]
+      },
+      "value": {
+        "xPlacement": 80,
+        "yAdvance": 210
+      }
+    }
+  },
+  {
+    "table": "gpos",
+    "testName": "tables/gpos.mjs > can parse lookup1 SinglePosFormat2",
+    "type": "parse",
+    "subtableOnly": true,
+    "lookupType": 1,
+    "inputHex": "00020014000500030032003200190019000A000A00010003004F01250129",
+    "expected": {
+      "posFormat": 2,
+      "coverage": {
+        "format": 1,
+        "glyphs": [
+          79,
+          293,
+          297
+        ]
+      },
+      "values": [
+        {
+          "xPlacement": 50,
+          "xAdvance": 50
+        },
+        {
+          "xPlacement": 25,
+          "xAdvance": 25
+        },
+        {
+          "xPlacement": 10,
+          "xAdvance": 10
+        }
+      ]
+    }
+  },
+  {
+    "table": "gpos",
+    "testName": "tables/gpos.mjs > can parse lookup2 PairPosFormat1",
+    "type": "parse",
+    "subtableOnly": true,
+    "lookupType": 2,
+    "inputHex": "0001001E000400010002000E001600010059FFE2FFEC00010059FFD8FFE700010002002D0031",
+    "expected": {
+      "posFormat": 1,
+      "coverage": {
+        "format": 1,
+        "glyphs": [
+          45,
+          49
+        ]
+      },
+      "valueFormat1": 4,
+      "valueFormat2": 1,
+      "pairSets": [
+        [
+          {
+            "secondGlyph": 89,
+            "value1": {
+              "xAdvance": -30
+            },
+            "value2": {
+              "xPlacement": -20
+            }
+          }
+        ],
+        [
+          {
+            "secondGlyph": 89,
+            "value1": {
+              "xAdvance": -40
+            },
+            "value2": {
+              "xPlacement": -25
+            }
+          }
+        ]
+      ]
+    }
+  },
+  {
+    "table": "gpos",
+    "testName": "tables/gpos.mjs > can parse lookup2 PairPosFormat2",
+    "type": "parse",
+    "subtableOnly": true,
+    "lookupType": 2,
+    "inputHex": "00020018000400000022003200020002000000000000FFCE000100030046004700490002000200460047000100490049000100020001006A006B0001",
+    "expected": {
+      "posFormat": 2,
+      "coverage": {
+        "format": 1,
+        "glyphs": [
+          70,
+          71,
+          73
+        ]
+      },
+      "valueFormat1": 4,
+      "valueFormat2": 0,
+      "classDef1": {
+        "format": 2,
+        "ranges": [
+          {
+            "start": 70,
+            "end": 71,
+            "classId": 1
+          },
+          {
+            "start": 73,
+            "end": 73,
+            "classId": 1
+          }
+        ]
+      },
+      "classDef2": {
+        "format": 2,
+        "ranges": [
+          {
+            "start": 106,
+            "end": 107,
+            "classId": 1
+          }
+        ]
+      },
+      "class1Count": 2,
+      "class2Count": 2,
+      "classRecords": [
+        [
+          {
+            "value1": {
+              "xAdvance": 0
+            }
+          },
+          {
+            "value1": {
+              "xAdvance": 0
+            }
+          }
+        ],
+        [
+          {
+            "value1": {
+              "xAdvance": 0
+            }
+          },
+          {
+            "value1": {
+              "xAdvance": -50
+            }
+          }
+        ]
+      ]
+    }
+  },
+  {
+    "table": "gdef",
+    "testName": "tables/gdef.mjs > can parse a GDEF table",
+    "type": "parse",
+    "subtableOnly": false,
+    "inputHex": "00010000000c0040007800d00002000800650065000300f200f20001020802080001020a020a0001021b021b000102220222000103f303f40002041404140003000e00050018003000200028003000020001000f001300000003000b000d000e000300270028002900030004000d000e000300180019001a000e0005001c00240032003600440001000503ec03ed03ef03f003f1000100040001084300020006000a0001058200010b040001001e00020006000a0001060000010c0000030008000c0010000104800001090000010d8000020005002b002b0001002e002e0002004a004a0004006500650001007e007e0002",
+    "expected": {
+      "version": 1,
+      "classDef": {
+        "format": 2,
+        "ranges": [
+          {
+            "start": 101,
+            "end": 101,
+            "classId": 3
+          },
+          {
+            "start": 242,
+            "end": 242,
+            "classId": 1
+          },
+          {
+            "start": 520,
+            "end": 520,
+            "classId": 1
+          },
+          {
+            "start": 522,
+            "end": 522,
+            "classId": 1
+          },
+          {
+            "start": 539,
+            "end": 539,
+            "classId": 1
+          },
+          {
+            "start": 546,
+            "end": 546,
+            "classId": 1
+          },
+          {
+            "start": 1011,
+            "end": 1012,
+            "classId": 2
+          },
+          {
+            "start": 1044,
+            "end": 1044,
+            "classId": 3
+          }
+        ]
+      },
+      "attachList": {
+        "coverage": {
+          "format": 2,
+          "ranges": [
+            {
+              "start": 15,
+              "end": 19,
+              "index": 0
+            }
+          ]
+        },
+        "attachPoints": [
+          [
+            11,
+            13,
+            14
+          ],
+          [
+            24,
+            25,
+            26
+          ],
+          [
+            39,
+            40,
+            41
+          ],
+          [
+            4,
+            13,
+            14
+          ],
+          [
+            24,
+            25,
+            26
+          ]
+        ]
+      },
+      "ligCaretList": {
+        "coverage": {
+          "format": 1,
+          "glyphs": [
+            1004,
+            1005,
+            1007,
+            1008,
+            1009
+          ]
+        },
+        "ligGlyphs": [
+          [
+            {
+              "coordinate": 2115
+            }
+          ],
+          [
+            {
+              "coordinate": 1410
+            },
+            {
+              "coordinate": 2820
+            }
+          ],
+          [
+            {
+              "coordinate": 2304
+            }
+          ],
+          [
+            {
+              "coordinate": 1536
+            },
+            {
+              "coordinate": 3072
+            }
+          ],
+          [
+            {
+              "coordinate": 1152
+            },
+            {
+              "coordinate": 2304
+            },
+            {
+              "coordinate": 3456
+            }
+          ]
+        ]
+      },
+      "markAttachClassDef": {
+        "format": 2,
+        "ranges": [
+          {
+            "start": 43,
+            "end": 43,
+            "classId": 1
+          },
+          {
+            "start": 46,
+            "end": 46,
+            "classId": 2
+          },
+          {
+            "start": 74,
+            "end": 74,
+            "classId": 4
+          },
+          {
+            "start": 101,
+            "end": 101,
+            "classId": 1
+          },
+          {
+            "start": 126,
+            "end": 126,
+            "classId": 2
+          }
+        ]
+      }
+    }
+  }
+]
