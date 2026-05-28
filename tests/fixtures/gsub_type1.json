@@ -1,0 +1,11 @@
+{
+  "test_name": "gsub_type1_single_basic",
+  "lookup_type": 1,
+  "input_rules": {
+    "substitutions": {
+      "a": "a.alt",
+      "b": "b.alt"
+    }
+  },
+  "expected_binary_hex": "00010000000a001e002c000144464c540008000400000000ffff0001000000017465737400080000000100000001000400010000000100080001000600010001000200020004"
+}

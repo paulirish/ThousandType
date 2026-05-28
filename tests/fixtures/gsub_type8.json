@@ -1,0 +1,23 @@
+{
+  "test_name": "gsub_type8_reverse_chaining_basic",
+  "lookup_type": 8,
+  "input_rules": {
+    "backtrack": [
+      [
+        "a"
+      ]
+    ],
+    "coverage": [
+      "b"
+    ],
+    "lookahead": [
+      [
+        "c"
+      ]
+    ],
+    "substitutions": {
+      "b": "b.alt"
+    }
+  },
+  "expected_binary_hex": "00010000000a001e002c000144464c540008000400000000ffff00010000000174657374000800000001000000010004000800000001000800010010000100160001001c00010005000100010004000100010002000100010006"
+}
