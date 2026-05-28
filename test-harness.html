@@ -140,7 +140,9 @@
   <div class="results-panel">
     <div class="canvas-panel panel">
       <h3>Canvas 2D Render & Pixel Analysis</h3>
-      <div id="canvas-holder"></div>
+      <div id="canvas-holder">
+        <canvas id="test-canvas" width="600" height="120"></canvas>
+      </div>
       <pre id="canvas-log"></pre>
     </div>
 
@@ -211,25 +213,16 @@ function setupTest() {
 
 async function runCanvasTest() {
     await document.fonts.ready;
-    const holder = document.getElementById('canvas-holder');
+    const canvas = document.getElementById('test-canvas');
     const log = document.getElementById('canvas-log');
-    if (!holder || !log) return;
+    if (!canvas || !log) return;
     
-    holder.innerHTML = '';
     log.textContent = '';
-
-    const canvas = document.createElement('canvas');
-    canvas.width = 600;
-    canvas.height = 120;
     const ctx = canvas.getContext('2d', {willReadFrequently: true});
     const text = '123456789';
     const fontSize = 40;
     const x = 20;
     const y = 70;
-
-    ctx.font = `${fontSize}px "myFont"`;
-    ctx.textBaseline = 'alphabetic';
-    ctx.fillStyle = 'black';
 
     // Apply selected feature
     const feature = document.getElementById('choice').value;
@@ -239,10 +232,15 @@ async function runCanvasTest() {
         canvas.style.fontFeatureSettings = `"${feature}" 1`;
     }
 
+    // Wait a frame to ensure style is applied to canvas element before drawing
+    await new Promise(resolve => requestAnimationFrame(resolve));
+
+    ctx.font = `${fontSize}px "myFont"`;
+    ctx.textBaseline = 'alphabetic';
+    ctx.fillStyle = 'black';
+
     ctx.clearRect(0, 0, canvas.width, canvas.height);
     ctx.fillText(text, x, y);
-
-    holder.appendChild(canvas);
 
     // Pixel analysis to find glyph boundaries
     const imageData = ctx.getImageData(0, 0, canvas.width, canvas.height);
