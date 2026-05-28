@@ -41,58 +41,89 @@ function testRobustMerging() {
     const arrayBuffer = ttfBuffer.buffer.slice(ttfBuffer.byteOffset, ttfBuffer.byteOffset + ttfBuffer.byteLength);
 
     const originalFont = opentype.parse(arrayBuffer);
-    const originalLookupTypes = originalFont.tables.gpos.lookups.map(l => l.lookupType);
-    console.log("Original GPOS lookup types:", originalLookupTypes);
+    
+    // Original GPOS
+    const originalGPOSLookupTypes = originalFont.tables.gpos ? originalFont.tables.gpos.lookups.map(l => l.lookupType) : [];
+    console.log("Original GPOS lookup types:", originalGPOSLookupTypes);
+    
+    // Original GSUB
+    const originalGSUBLookupTypes = originalFont.tables.gsub ? originalFont.tables.gsub.lookups.map(l => l.lookupType) : [];
+    console.log("Original GSUB lookup types:", originalGSUBLookupTypes);
 
     try {
         const patchedBuffer = DigitGrouper.patchFont(arrayBuffer);
         const patchedFont = opentype.parse(patchedBuffer);
+        
+        // 1. Verify GPOS is preserved exactly
         const gpos = patchedFont.tables.gpos;
-        const patchedLookupTypes = gpos.lookups.map(l => l.lookupType);
-
-        console.log("Patched GPOS lookup types:", patchedLookupTypes);
-
-        // 1. Verify all original types are preserved (Robust Merging check)
-        const missingTypes = originalLookupTypes.filter(t => !patchedLookupTypes.includes(t));
-        if (missingTypes.length > 0) {
-            console.log("FAIL: Lost lookup types: " + missingTypes.join(', '));
+        const patchedGPOSLookupTypes = gpos ? gpos.lookups.map(l => l.lookupType) : [];
+        console.log("Patched GPOS lookup types:", patchedGPOSLookupTypes);
+        
+        if (JSON.stringify(originalGPOSLookupTypes) !== JSON.stringify(patchedGPOSLookupTypes)) {
+            console.log("FAIL: GPOS lookup types mismatch!");
             process.exit(1);
         }
-        console.log("PASS: All original lookup types preserved.");
+        console.log("PASS: GPOS preserved exactly.");
 
-        // 2. Verify 'calt' feature presence and script linkage (Scope of verify_node.js)
-        const calt = gpos.features.find(f => f.tag === 'calt');
+        // 2. Verify GSUB is merged robustly and has our new lookups
+        const gsub = patchedFont.tables.gsub;
+        const patchedGSUBLookupTypes = gsub ? gsub.lookups.map(l => l.lookupType) : [];
+        console.log("Patched GSUB lookup types:", patchedGSUBLookupTypes);
+
+        // All original GSUB lookups should be at the beginning
+        const preservedGSUBTypes = patchedGSUBLookupTypes.slice(0, originalGSUBLookupTypes.length);
+        if (JSON.stringify(originalGSUBLookupTypes) !== JSON.stringify(preservedGSUBTypes)) {
+            console.log("FAIL: Original GSUB lookups not preserved at start!");
+            process.exit(1);
+        }
+        console.log("PASS: Original GSUB lookups preserved.");
+
+        // We added 3 lookups: Type 2, Type 8, Type 4
+        const addedTypes = patchedGSUBLookupTypes.slice(originalGSUBLookupTypes.length);
+        console.log("Added GSUB lookup types:", addedTypes);
+        if (JSON.stringify(addedTypes) !== JSON.stringify([2, 8, 4])) {
+            console.log("FAIL: Expected added lookup types [2, 8, 4], got:", addedTypes);
+            process.exit(1);
+        }
+        console.log("PASS: Added GSUB lookup types are correct ([2, 8, 4]).");
+
+        // 3. Verify 'calt' feature in GSUB
+        const calt = gsub.features.find(f => f.tag === 'calt');
         if (!calt) {
-            console.log("FAIL: 'calt' feature missing.");
+            console.log("FAIL: 'calt' feature missing in GSUB.");
             process.exit(1);
         }
-        console.log("PASS: 'calt' feature found.");
+        console.log("PASS: 'calt' feature found in GSUB.");
 
-        const latn = gpos.scripts.find(s => s.tag === 'latn');
-        const caltIndex = gpos.features.indexOf(calt);
-        const isReferenced = latn && latn.script.defaultLangSys.featureIndexes.includes(caltIndex);
-        if (!isReferenced) {
-            console.log("FAIL: 'calt' not referenced in 'latn' script.");
-            process.exit(1);
-        }
-        console.log("PASS: 'calt' correctly linked to 'latn' script.");
-
-        // 3. Verify Lookups and Rules (Scope of verify_rules.js)
-        const chainLookup = gpos.lookups[calt.feature.lookupListIndexes[0]];
-        if (chainLookup.lookupType !== 8) {
-            console.log(`FAIL: Expected Lookup Type 8 for grouping, found ${chainLookup.lookupType}`);
-            process.exit(1);
-        }
-        console.log("PASS: Correct Lookup Type (8) found for grouping.");
-
-        const subtable = chainLookup.subtables[0];
-        // Note: opentype.js 1.3.4 might show 'error' for Type 8 but the fact it parsed
-        // the table structure means the binary layout is correct.
-        if (subtable.error && subtable.error !== "GPOS Lookup 8 not supported") {
-             console.log("FAIL: Unexpected parse error: " + subtable.error);
+        // Verify it links to our 3 lookups
+        const expectedIndexes = [
+            originalGSUBLookupTypes.length,
+            originalGSUBLookupTypes.length + 1,
+            originalGSUBLookupTypes.length + 2
+        ];
+        
+        const lookupIndexes = calt.feature.lookupListIndexes;
+        const lastThree = lookupIndexes.slice(-3);
+        if (JSON.stringify(lastThree) !== JSON.stringify(expectedIndexes)) {
+             console.log(`FAIL: 'calt' feature should end with lookup indexes ${expectedIndexes}, found ${lookupIndexes}`);
              process.exit(1);
         }
-        console.log("PASS: Binary GPOS structure is valid.");
+        console.log("PASS: 'calt' correctly links to our new lookups.");
+
+        // 4. Verify Lookup Type 8 structure (our second added lookup)
+        const chainLookup = gsub.lookups[expectedIndexes[1]];
+        if (chainLookup.lookupType !== 8) {
+            console.log(`FAIL: Expected Lookup Type 8, found ${chainLookup.lookupType}`);
+            process.exit(1);
+        }
+        console.log("PASS: Found Lookup Type 8 for grouping.");
+
+        const subtable = chainLookup.subtables[0];
+        if (!subtable.lookaheadCoverage || subtable.lookaheadCoverage.length !== 5) {
+             console.log("FAIL: Expected 5 lookahead coverages, got:", subtable.lookaheadCoverage ? subtable.lookaheadCoverage.length : 'none');
+             process.exit(1);
+        }
+        console.log("PASS: GSUB Type 8 lookahead structure is valid.");
 
     } catch (e) {
         console.log("FAIL: Merging failed: " + e.stack);
