@@ -99,7 +99,10 @@ To implement the robust 2-pass GSUB approach in a JavaScript-based patcher, we i
 2. **`fontkit`**:
    - Primarily designed for font parsing, layout, and subsetting (for PDF generation). It lacks public APIs for compiling new GPOS/GSUB layout tables from scratch.
 
-3. **Other Libraries**:
+3. **`lib-font` (by Pomax)**:
+   - Designed as a wrapper for parsing fonts and querying metrics in the browser or Node.js. It does not have APIs for editing, generating, or exporting fonts. It is a read-only parser/metrics library and has no GSUB writing support.
+
+4. **Other Libraries**:
    - There are no other mature, active JavaScript libraries that provide compilers for OpenType layout tables (GPOS/GSUB). The python library `fontTools` (which `digitgrouper.py` uses) remains the industry standard.
 
 ---
