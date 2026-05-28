@@ -54,6 +54,7 @@ function testRobustMerging() {
         const patchedBuffer = DigitGrouper.patchFont(arrayBuffer);
         const patchedFont = opentype.parse(patchedBuffer);
         
+
         // 1. Verify GPOS is preserved exactly
         const gpos = patchedFont.tables.gpos;
         const patchedGPOSLookupTypes = gpos ? gpos.lookups.map(l => l.lookupType) : [];
@@ -78,14 +79,16 @@ function testRobustMerging() {
         }
         console.log("PASS: Original GSUB lookups preserved.");
 
-        // We added 3 lookups: Type 2, Type 8, Type 4
+        // We added 4 lookups: Type 2, Type 8, Type 8, Type 4
         const addedTypes = patchedGSUBLookupTypes.slice(originalGSUBLookupTypes.length);
         console.log("Added GSUB lookup types:", addedTypes);
-        if (JSON.stringify(addedTypes) !== JSON.stringify([2, 8, 4])) {
-            console.log("FAIL: Expected added lookup types [2, 8, 4], got:", addedTypes);
+        if (JSON.stringify(addedTypes) !== JSON.stringify([2, 8, 8, 4])) {
+            console.log("FAIL: Expected added lookup types [2, 8, 8, 4], got:", addedTypes);
             process.exit(1);
         }
-        console.log("PASS: Added GSUB lookup types are correct ([2, 8, 4]).");
+        console.log("PASS: Added GSUB lookup types are correct ([2, 8, 8, 4]).");
+
+        const baseIdx = originalGSUBLookupTypes.length;
 
         // 3. Verify 'calt' feature in GSUB
         const calt = gsub.features.find(f => f.tag === 'calt');
@@ -95,35 +98,82 @@ function testRobustMerging() {
         }
         console.log("PASS: 'calt' feature found in GSUB.");
 
-        // Verify it links to our 3 lookups
-        const expectedIndexes = [
-            originalGSUBLookupTypes.length,
-            originalGSUBLookupTypes.length + 1,
-            originalGSUBLookupTypes.length + 2
+        // Verify it links to our 3 lookups (L1, L2, L3) -> (baseIdx, baseIdx+1, baseIdx+3)
+        const expectedCaltIndexes = [
+            baseIdx,
+            baseIdx + 1,
+            baseIdx + 3
         ];
         
-        const lookupIndexes = calt.feature.lookupListIndexes;
-        const lastThree = lookupIndexes.slice(-3);
-        if (JSON.stringify(lastThree) !== JSON.stringify(expectedIndexes)) {
-             console.log(`FAIL: 'calt' feature should end with lookup indexes ${expectedIndexes}, found ${lookupIndexes}`);
+        const caltLookupIndexes = calt.feature.lookupListIndexes;
+        const caltLastThree = caltLookupIndexes.slice(-3);
+        if (JSON.stringify(caltLastThree) !== JSON.stringify(expectedCaltIndexes)) {
+             console.log(`FAIL: 'calt' feature should end with lookup indexes ${expectedCaltIndexes}, found ${caltLookupIndexes}`);
              process.exit(1);
         }
         console.log("PASS: 'calt' correctly links to our new lookups.");
 
-        // 4. Verify Lookup Type 8 structure (our second added lookup)
-        const chainLookup = gsub.lookups[expectedIndexes[1]];
-        if (chainLookup.lookupType !== 8) {
-            console.log(`FAIL: Expected Lookup Type 8, found ${chainLookup.lookupType}`);
+        // 3b. Verify 'dgun' feature in GSUB
+        const dgun = gsub.features.find(f => f.tag === 'dgun');
+        if (!dgun) {
+            console.log("FAIL: 'dgun' feature missing in GSUB.");
             process.exit(1);
         }
-        console.log("PASS: Found Lookup Type 8 for grouping.");
+        console.log("PASS: 'dgun' feature found in GSUB.");
 
-        const subtable = chainLookup.subtables[0];
-        if (!subtable.lookaheadCoverage || subtable.lookaheadCoverage.length !== 5) {
-             console.log("FAIL: Expected 5 lookahead coverages, got:", subtable.lookaheadCoverage ? subtable.lookaheadCoverage.length : 'none');
+        // Verify it links to our 3 lookups (L1, L2_under, L3) -> (baseIdx, baseIdx+2, baseIdx+3)
+        const expectedDgunIndexes = [
+            baseIdx,
+            baseIdx + 2,
+            baseIdx + 3
+        ];
+        const dgunLookupIndexes = dgun.feature.lookupListIndexes;
+        const dgunLastThree = dgunLookupIndexes.slice(-3);
+        if (JSON.stringify(dgunLastThree) !== JSON.stringify(expectedDgunIndexes)) {
+             console.log(`FAIL: 'dgun' feature should end with lookup indexes ${expectedDgunIndexes}, found ${dgunLookupIndexes}`);
              process.exit(1);
         }
-        console.log("PASS: GSUB Type 8 lookahead structure is valid.");
+        console.log("PASS: 'dgun' correctly links to our new lookups.");
+
+        // 4. Verify Lookup Type 8 structure for space (lookup2)
+        const chainLookupSpace = gsub.lookups[baseIdx + 1];
+        if (chainLookupSpace.lookupType !== 8) {
+            console.log(`FAIL: Expected Lookup Type 8 for space, found ${chainLookupSpace.lookupType}`);
+            process.exit(1);
+        }
+        console.log("PASS: Found Lookup Type 8 for space grouping.");
+
+        const subtableSpace = chainLookupSpace.subtables[0];
+        if (!subtableSpace.lookaheadCoverage || subtableSpace.lookaheadCoverage.length !== 5) {
+             console.log("FAIL: Expected 5 lookahead coverages for space, got:", subtableSpace.lookaheadCoverage ? subtableSpace.lookaheadCoverage.length : 'none');
+             process.exit(1);
+        }
+        const expectedSpaceId = originalFont.glyphs.length + 1;
+        if (JSON.stringify(subtableSpace.substitutes) !== JSON.stringify([expectedSpaceId])) {
+            console.log(`FAIL: Expected space lookup to substitute to ${expectedSpaceId} (thsp.sep3), got:`, subtableSpace.substitutes);
+            process.exit(1);
+        }
+        console.log("PASS: Space lookup substitutes correctly.");
+
+        // 4b. Verify Lookup Type 8 structure for underscore (lookup2_underscore)
+        const chainLookupUnder = gsub.lookups[baseIdx + 2];
+        if (chainLookupUnder.lookupType !== 8) {
+            console.log(`FAIL: Expected Lookup Type 8 for underscore, found ${chainLookupUnder.lookupType}`);
+            process.exit(1);
+        }
+        console.log("PASS: Found Lookup Type 8 for underscore grouping.");
+
+        const subtableUnder = chainLookupUnder.subtables[0];
+        if (!subtableUnder.lookaheadCoverage || subtableUnder.lookaheadCoverage.length !== 5) {
+             console.log("FAIL: Expected 5 lookahead coverages for underscore, got:", subtableUnder.lookaheadCoverage ? subtableUnder.lookaheadCoverage.length : 'none');
+             process.exit(1);
+        }
+        const expectedUnderId = originalFont.glyphs.length + 2;
+        if (JSON.stringify(subtableUnder.substitutes) !== JSON.stringify([expectedUnderId])) {
+            console.log(`FAIL: Expected underscore lookup to substitute to ${expectedUnderId} (thsp.sep3_underscore), got:`, subtableUnder.substitutes);
+            process.exit(1);
+        }
+        console.log("PASS: Underscore lookup substitutes correctly.");
 
     } catch (e) {
         console.log("FAIL: Merging failed: " + e.stack);

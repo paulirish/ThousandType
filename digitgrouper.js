@@ -21,7 +21,9 @@
 
     const GLYPH_CAPTURE = 'thsp.capture3';
     const GLYPH_SEP = 'thsp.sep3';
+    const GLYPH_SEP_UNDERSCORE = 'thsp.sep3_underscore';
     const FEATURE_CALT = 'calt';
+    const FEATURE_DGUN = 'dgun';
 
     /**
      * Patches the font to add digit grouping GPOS rules.
@@ -56,6 +58,30 @@
             path: new opentype.Path()
         });
 
+        let underscoreGlyph;
+        try {
+            underscoreGlyph = font.charToGlyph('_');
+        } catch (e) {
+            // ignore
+        }
+
+        let sepUnderscoreGlyph;
+        if (underscoreGlyph && underscoreGlyph.index !== 0) {
+            sepUnderscoreGlyph = new opentype.Glyph({
+                name: GLYPH_SEP_UNDERSCORE,
+                unicode: undefined,
+                advanceWidth: underscoreGlyph.advanceWidth,
+                path: underscoreGlyph.path
+            });
+        } else {
+            sepUnderscoreGlyph = new opentype.Glyph({
+                name: GLYPH_SEP_UNDERSCORE,
+                unicode: undefined,
+                advanceWidth: gapSize,
+                path: new opentype.Path()
+            });
+        }
+
         const captureIndex = font.glyphs.length;
         font.glyphs.push(captureIndex, captureGlyph);
         font.glyphNames.names.push(captureGlyph.name);
@@ -63,6 +89,10 @@
         const sepIndex = font.glyphs.length;
         font.glyphs.push(sepIndex, sepGlyph);
         font.glyphNames.names.push(sepGlyph.name);
+
+        const sepUnderscoreIndex = font.glyphs.length;
+        font.glyphs.push(sepUnderscoreIndex, sepUnderscoreGlyph);
+        font.glyphNames.names.push(sepUnderscoreGlyph.name);
     }
 
     function buildDigitGroupingGSUBTable(font, glyphMap, originalGSUBLookupBlobs) {
@@ -117,6 +147,22 @@
         };
         const lookup2 = buildGSUBLookup(8, lookup2Rule, glyphMap, font);
 
+        const lookup2UnderscoreRule = {
+            backtrack: [],
+            lookahead: [
+                digitGlyphs,
+                [GLYPH_CAPTURE],
+                digitGlyphs,
+                [GLYPH_CAPTURE],
+                digitGlyphs
+            ],
+            coverage: [GLYPH_CAPTURE],
+            substitutions: {
+                [GLYPH_CAPTURE]: GLYPH_SEP_UNDERSCORE
+            }
+        };
+        const lookup2_underscore = buildGSUBLookup(8, lookup2UnderscoreRule, glyphMap, font);
+
         const l3Substitutions = {};
         digitGlyphs.forEach(name => {
              l3Substitutions[name] = [name, GLYPH_CAPTURE];
@@ -127,17 +173,24 @@
         lookups.push(lookup1);
         const l2Index = lookups.length;
         lookups.push(lookup2);
+        const l2UnderIndex = lookups.length;
+        lookups.push(lookup2_underscore);
         const l3Index = lookups.length;
         lookups.push(lookup3);
 
-        const featureTag = FEATURE_CALT;
-        let featureRecord = features.find(f => f.tag === featureTag);
-
-        if (!featureRecord) {
-            featureRecord = { tag: featureTag, feature: { featureParams: 0, lookupListIndexes: [] } };
-            features.push(featureRecord);
+        let caltRecord = features.find(f => f.tag === FEATURE_CALT);
+        if (!caltRecord) {
+            caltRecord = { tag: FEATURE_CALT, feature: { featureParams: 0, lookupListIndexes: [] } };
+            features.push(caltRecord);
         }
-        featureRecord.feature.lookupListIndexes.push(l1Index, l2Index, l3Index);
+        caltRecord.feature.lookupListIndexes.push(l1Index, l2Index, l3Index);
+
+        let dgunRecord = features.find(f => f.tag === FEATURE_DGUN);
+        if (!dgunRecord) {
+            dgunRecord = { tag: FEATURE_DGUN, feature: { featureParams: 0, lookupListIndexes: [] } };
+            features.push(dgunRecord);
+        }
+        dgunRecord.feature.lookupListIndexes.push(l1Index, l2UnderIndex, l3Index);
 
         function addFeatureToAllScripts(scriptsList, featureIdx) {
              scriptsList.forEach(s => {
@@ -156,7 +209,8 @@
             });
         }
 
-        addFeatureToAllScripts(scripts, features.indexOf(featureRecord));
+        addFeatureToAllScripts(scripts, features.indexOf(caltRecord));
+        addFeatureToAllScripts(scripts, features.indexOf(dgunRecord));
 
         try {
             return writeGSUBTable(scripts, features, lookups);
@@ -166,17 +220,23 @@
             const cleanScripts = [{
                 tag: 'DFLT',
                 script: {
-                    defaultLangSys: { requiredFeatureIndex: 0xffff, featureIndexes: [0] },
+                    defaultLangSys: { requiredFeatureIndex: 0xffff, featureIndexes: [0, 1] },
                     langSysRecords: []
                 }
             }];
 
-            const cleanFeatures = [{
-                tag: FEATURE_CALT,
-                feature: { featureParams: 0, lookupListIndexes: [0, 1, 2] }
-            }];
+            const cleanFeatures = [
+                {
+                    tag: FEATURE_CALT,
+                    feature: { featureParams: 0, lookupListIndexes: [0, 1, 3] }
+                },
+                {
+                    tag: FEATURE_DGUN,
+                    feature: { featureParams: 0, lookupListIndexes: [0, 2, 3] }
+                }
+            ];
 
-            const cleanLookups = [lookup1, lookup2, lookup3];
+            const cleanLookups = [lookup1, lookup2, lookup2_underscore, lookup3];
             return writeGSUBTable(cleanScripts, cleanFeatures, cleanLookups);
         }
     }
