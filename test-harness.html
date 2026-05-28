@@ -116,10 +116,10 @@
   <h1>Digit Grouping Test</h1>
   <div class="controls">
     <label for="font-choice">Font:</label>
-    <select id="font-choice">
-      <option value="patched-sample">sample.otf (patched)</option>
-      <option value="dg-roboto">RobotoDG Medium.ttf (unpatched)</option>
-    </select>
+    <select id="font-choice"></select>
+
+    <input type="checkbox" id="patch-toggle" checked>
+    <label for="patch-toggle">Patch</label>
 
     <label for="choice">Feature:</label>
     <select id="choice">
@@ -156,25 +156,36 @@
 
 <script>
 async function init() {
-    const urlParams = new URLSearchParams(window.location.search);
-    const fontMode = urlParams.get('font') || 'patched-sample';
-    document.getElementById('font-choice').value = fontMode;
-
     try {
-        let fontUrl = 'sample.otf';
-        let patch = true;
+        // Fetch fonts.json and populate select
+        const fontsResponse = await fetch('test_fonts/fonts.json');
+        if (!fontsResponse.ok) throw new Error("Failed to fetch fonts.json");
+        const fonts = await fontsResponse.json();
+        
+        const fontChoiceSelect = document.getElementById('font-choice');
+        fonts.forEach(f => {
+            const option = document.createElement('option');
+            option.value = f.path;
+            option.textContent = f.name;
+            fontChoiceSelect.appendChild(option);
+        });
 
-        if (fontMode === 'dg-roboto') {
-            fontUrl = 'test_fonts/DG/RobotoDG Medium.ttf';
-            patch = false;
-        }
+        // Parse URL parameters
+        const urlParams = new URLSearchParams(window.location.search);
+        const fontParam = urlParams.get('font') || 'sample.otf';
+        const patchParam = urlParams.get('patch') !== '0'; // default to true
 
+        // Update UI controls to match URL params
+        fontChoiceSelect.value = fontParam;
+        document.getElementById('patch-toggle').checked = patchParam;
+
+        const fontUrl = fontParam;
         const response = await fetch(fontUrl);
         if (!response.ok) throw new Error(`Failed to fetch ${fontUrl}`);
         const buffer = await response.arrayBuffer();
 
         let finalBuffer = buffer;
-        if (patch) {
+        if (patchParam) {
             if (!window.DigitGrouper) {
                 console.error("DigitGrouper library not loaded.");
                 return;
@@ -185,7 +196,7 @@ async function init() {
         const fontFace = new FontFace('myFont', finalBuffer);
         await fontFace.load();
         document.fonts.add(fontFace);
-        console.log(`Loaded ${fontUrl} (${patch ? 'patched' : 'unpatched'}) as 'myFont'`);
+        console.log(`Loaded ${fontUrl} (${patchParam ? 'patched' : 'unpatched'}) as 'myFont'`);
 
         setupTest();
     } catch (e) {
@@ -202,12 +213,21 @@ function setupTest() {
         runDOMVerification();
       });
 
-      // Dropdown to choose font
-      document.querySelector('#font-choice').addEventListener('change', e => {
+      // Helper to reload with current params
+      function reloadWithParams() {
         const urlParams = new URLSearchParams(window.location.search);
-        urlParams.set('font', e.target.value);
+        const font = document.getElementById('font-choice').value;
+        const patch = document.getElementById('patch-toggle').checked ? '1' : '0';
+        urlParams.set('font', font);
+        urlParams.set('patch', patch);
         window.location.search = urlParams.toString();
-      });
+      }
+
+      // Dropdown to choose font
+      document.querySelector('#font-choice').addEventListener('change', reloadWithParams);
+
+      // Checkbox to toggle patch
+      document.querySelector('#patch-toggle').addEventListener('change', reloadWithParams);
 
       // Initial run of tests
       document.querySelector('#choice').dispatchEvent(new Event('change'));
