@@ -86,7 +86,8 @@
   /* Classes for toggling features on container */
   .calt textarea { font-feature-settings: "calt" 1; }
   .default textarea { font-feature-settings: normal; }
-  .dgun textarea { font-feature-settings: "dgun" 1; }
+  .dgsp textarea { font-feature-settings: "dgsp" 1; }
+  .none textarea { font-feature-settings: "calt" 0, "dgsp" 0; }
   
   pre {
     background: #f8f8f8;
@@ -123,8 +124,9 @@
     <label for="choice">Feature:</label>
     <select id="choice">
       <option value="default">Default</option>
-      <option value="calt">calt (Digit Grouping)</option>
-      <option value="dgun">dgun (Underscores)</option>
+      <option value="calt">calt (Underscores)</option>
+      <option value="dgsp">dgsp (Spaces)</option>
+      <option value="none">None (Disable Grouping)</option>
     </select>
   </div>
 </header>
@@ -228,6 +230,8 @@ async function runCanvasTest() {
     const feature = document.getElementById('choice').value;
     if (feature === 'default') {
         canvas.style.fontFeatureSettings = 'normal';
+    } else if (feature === 'none') {
+        canvas.style.fontFeatureSettings = '"calt" 0, "dgsp" 0';
     } else {
         canvas.style.fontFeatureSettings = `"${feature}" 1`;
     }
@@ -373,6 +377,8 @@ async function runDOMVerification() {
   const feature = document.getElementById('choice').value;
   if (feature === 'default') {
       spanActive.style.fontFeatureSettings = 'normal';
+  } else if (feature === 'none') {
+      spanActive.style.fontFeatureSettings = '"calt" 0, "dgsp" 0';
   } else {
       spanActive.style.fontFeatureSettings = `"${feature}" 1`;
   }
