@@ -45,6 +45,12 @@
   it is a browser limitation, not a font error.
 </div>
 
+<label for="font-choice">Font/Mode:</label>
+<select id="font-choice">
+  <option value="patched-sample">sample.otf (patched)</option>
+  <option value="dg-roboto">Roboto.ttf (from DG/ - unpatched)</option>
+</select>
+
 <label for="choice">Feature:</label>
 <select id="choice">
   <option value="default">Default</option>
@@ -64,27 +70,36 @@
 
 <script>
 async function init() {
-    try {
-        const response = await fetch('sample.otf');
-        const buffer = await response.arrayBuffer();
+    const urlParams = new URLSearchParams(window.location.search);
+    const fontMode = urlParams.get('font') || 'patched-sample';
+    document.getElementById('font-choice').value = fontMode;
 
-        // Patch the font
-        if (!window.DigitGrouper) {
-            console.error("DigitGrouper library not loaded.");
-            return;
+    try {
+        let fontUrl = 'sample.otf';
+        let patch = true;
+
+        if (fontMode === 'dg-roboto') {
+            fontUrl = 'test_fonts/DG/Roboto.ttf';
+            patch = false;
         }
 
-        // Note: digitgrouper.js currently seems to use "calt".
-        // We might need to change it to "calt" to match the user's test expectation,
-        // or the test expects us to modify the patcher to use "calt".
-        // For now, I'll stick to what the user provided in the test script (calt)
-        // and I will update the patcher later to support calt.
-        const patchedBuffer = window.DigitGrouper.patchFont(buffer.slice(0));
+        const response = await fetch(fontUrl);
+        if (!response.ok) throw new Error(`Failed to fetch ${fontUrl}`);
+        const buffer = await response.arrayBuffer();
 
-        const patchedFace = new FontFace('myFont', patchedBuffer);
-        await patchedFace.load();
-        document.fonts.add(patchedFace);
-        console.log("Patched font loaded as 'myFont'");
+        let finalBuffer = buffer;
+        if (patch) {
+            if (!window.DigitGrouper) {
+                console.error("DigitGrouper library not loaded.");
+                return;
+            }
+            finalBuffer = window.DigitGrouper.patchFont(buffer.slice(0));
+        }
+
+        const fontFace = new FontFace('myFont', finalBuffer);
+        await fontFace.load();
+        document.fonts.add(fontFace);
+        console.log(`Loaded ${fontUrl} (${patch ? 'patched' : 'unpatched'}) as 'myFont'`);
 
         setupTest();
     } catch (e) {
@@ -106,6 +121,13 @@ function setupTest() {
         document.querySelector('article').className = e.target.value;
       });
       document.querySelector('#choice').dispatchEvent(new Event('change'));
+
+      // Dropdown to choose font
+      document.querySelector('#font-choice').addEventListener('change', e => {
+        const urlParams = new URLSearchParams(window.location.search);
+        urlParams.set('font', e.target.value);
+        window.location.search = urlParams.toString();
+      });
 
       // Canvas test
       async function runCanvasTest() {
