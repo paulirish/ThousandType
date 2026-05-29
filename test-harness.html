@@ -116,7 +116,7 @@
   <h1>Digit Grouping Test</h1>
   <div class="controls">
     <label for="font-choice">Font:</label>
-    <select id="font-choice"></select>
+    <select id="font-choice" autofocus></select>
 
     <input type="checkbox" id="patch-toggle" checked>
     <label for="patch-toggle">Patch</label>
@@ -202,6 +202,13 @@ async function init() {
         document.fonts.add(fontFace);
         console.log(`Loaded ${fontUrl} (${patchParam ? 'patched' : 'unpatched'}) as 'myFont'`);
 
+        window.currentFont = null;
+        try {
+            window.currentFont = opentype.parse(finalBuffer);
+        } catch (e) {
+            console.warn("Failed to parse font with opentype.js:", e);
+        }
+
         setupTest();
     } catch (e) {
         console.error("Initialization failed:", e);
@@ -281,11 +288,22 @@ async function runCanvasTest() {
     const scanStart = y - fontSize * 0.7;
     const scanEnd = y - fontSize * 0.2;
 
+    let slantFactor = 0;
+    if (window.currentFont && window.currentFont.tables && window.currentFont.tables.post) {
+      const italicAngle = window.currentFont.tables.post.italicAngle || 0;
+      slantFactor = Math.tan(italicAngle * Math.PI / 180);
+    }
+
     for (let col = 0; col < width; col++) {
       for (let row = Math.floor(scanStart); row < Math.floor(scanEnd); row++) {
         if (row < 0 || row >= height) continue;
         const alpha = data[(row * width + col) * 4 + 3];
-        if (alpha > 30) projection[col] += alpha;
+        if (alpha > 30) {
+          const projCol = Math.round(col - (row - y) * slantFactor);
+          if (projCol >= 0 && projCol < width) {
+            projection[projCol] += alpha;
+          }
+        }
       }
     }
 
