@@ -20,7 +20,7 @@ function getSfntTableTags(buffer) {
   return tags;
 }
 
-test.skip('Vertical metrics and hinting tables preservation', () => {
+test('Vertical metrics and hinting tables preservation', () => {
   const fontPath = path.join(__dirname, '../../test_fonts/srcfonts/SF - TrueType versions/SF Pro/sf-pro-text_ultralight.ttf');
   const buffer = fs.readFileSync(fontPath);
   

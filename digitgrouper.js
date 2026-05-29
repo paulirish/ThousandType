@@ -444,6 +444,282 @@
         return fontBuffer;
     }
 
+    function patchTTFBinary(arrayBuffer, font, gsubData) {
+        const view = new DataView(arrayBuffer);
+        if (view.byteLength < 12) return null;
+        const signature = view.getUint32(0);
+        if (signature !== 0x00010000) {
+            return null; // Fallback to existing path
+        }
+
+        const numTables = view.getUint16(4);
+        const originalTables = [];
+        for (let i = 0; i < numTables; i++) {
+            const offset = 12 + i * 16;
+            const tag = readTag(view, offset);
+            const checksum = view.getUint32(offset + 4);
+            const tableOffset = view.getUint32(offset + 8);
+            const length = view.getUint32(offset + 12);
+            originalTables.push({ tag, checksum, offset: tableOffset, length });
+        }
+
+        const getTable = (tag) => {
+            const t = originalTables.find(x => x.tag === tag);
+            if (!t) return null;
+            return new Uint8Array(arrayBuffer, t.offset, t.length);
+        };
+
+        const headData = getTable('head');
+        const maxpData = getTable('maxp');
+        const hmtxData = getTable('hmtx');
+        const hheaData = getTable('hhea');
+        const locaData = getTable('loca');
+        const glyfData = getTable('glyf');
+        const postData = getTable('post');
+
+        if (!headData || !maxpData || !hmtxData || !hheaData || !locaData || !glyfData || !postData) {
+            return null; // Missing critical tables
+        }
+
+        // 1. Rebuild maxp
+        const maxpView = new DataView(maxpData.buffer, maxpData.byteOffset, maxpData.byteLength);
+        const numGlyphs = maxpView.getUint16(4);
+        const newNumGlyphs = numGlyphs + 3;
+        const newMaxpData = new Uint8Array(maxpData);
+        const newMaxpView = new DataView(newMaxpData.buffer, newMaxpData.byteOffset, newMaxpData.byteLength);
+        newMaxpView.setUint16(4, newNumGlyphs);
+
+        // 2. Rebuild hmtx & hhea
+        const hheaView = new DataView(hheaData.buffer, hheaData.byteOffset, hheaData.byteLength);
+        const numberOfHMetrics = hheaView.getUint16(34);
+
+        const originalMetrics = [];
+        const hmtxView = new DataView(hmtxData.buffer, hmtxData.byteOffset, hmtxData.byteLength);
+        let hmtxOffset = 0;
+        let lastWidth = 0;
+        for (let i = 0; i < numberOfHMetrics; i++) {
+            const width = hmtxView.getUint16(hmtxOffset);
+            const lsb = hmtxView.getInt16(hmtxOffset + 2);
+            originalMetrics.push({ width, lsb });
+            lastWidth = width;
+            hmtxOffset += 4;
+        }
+        for (let i = numberOfHMetrics; i < numGlyphs; i++) {
+            const lsb = hmtxView.getInt16(hmtxOffset);
+            originalMetrics.push({ width: lastWidth, lsb });
+            hmtxOffset += 2;
+        }
+
+        // Add 3 new metrics
+        originalMetrics.push({ width: 0, lsb: 0 });
+        originalMetrics.push({ width: 300, lsb: 0 });
+
+        const underscoreIndex = font.charToGlyphIndex('_');
+        let underscoreMetric = { width: 300, lsb: 0 };
+        if (underscoreIndex !== 0 && underscoreIndex < originalMetrics.length) {
+            underscoreMetric = originalMetrics[underscoreIndex];
+        }
+        originalMetrics.push({ width: underscoreMetric.width, lsb: underscoreMetric.lsb });
+
+        const newHmtxData = new Uint8Array(originalMetrics.length * 4);
+        const newHmtxView = new DataView(newHmtxData.buffer);
+        for (let i = 0; i < originalMetrics.length; i++) {
+            newHmtxView.setUint16(i * 4, originalMetrics[i].width);
+            newHmtxView.setInt16(i * 4 + 2, originalMetrics[i].lsb);
+        }
+
+        const newHheaData = new Uint8Array(hheaData);
+        const newHheaView = new DataView(newHheaData.buffer, newHheaData.byteOffset, newHheaData.byteLength);
+        newHheaView.setUint16(34, originalMetrics.length);
+
+        // 3. Rebuild glyf & loca
+        const headView = new DataView(headData.buffer, headData.byteOffset, headData.byteLength);
+        const indexToLocFormat = headView.getInt16(50);
+
+        const locaView = new DataView(locaData.buffer, locaData.byteOffset, locaData.byteLength);
+        const offsets = [];
+        if (indexToLocFormat === 0) {
+            for (let i = 0; i <= numGlyphs; i++) {
+                offsets.push(locaView.getUint16(i * 2) * 2);
+            }
+        } else if (indexToLocFormat === 1) {
+            for (let i = 0; i <= numGlyphs; i++) {
+                offsets.push(locaView.getUint32(i * 4));
+            }
+        } else {
+            return null;
+        }
+
+        let underscoreGlyfData = new Uint8Array(0);
+        if (underscoreIndex !== 0 && underscoreIndex < numGlyphs) {
+            const start = offsets[underscoreIndex];
+            const end = offsets[underscoreIndex + 1];
+            const size = end - start;
+            if (size > 0) {
+                underscoreGlyfData = new Uint8Array(glyfData.buffer, glyfData.byteOffset + start, size);
+            }
+        }
+
+        let pad = 0;
+        if (underscoreGlyfData.length % 2 !== 0) {
+            pad = 1;
+        }
+        const newGlyfData = new Uint8Array(glyfData.length + underscoreGlyfData.length + pad);
+        newGlyfData.set(glyfData, 0);
+        newGlyfData.set(underscoreGlyfData, glyfData.length);
+        if (pad > 0) {
+            newGlyfData[glyfData.length + underscoreGlyfData.length] = 0;
+        }
+        const finalUnderscoreSize = underscoreGlyfData.length + pad;
+
+        let newLocaData;
+        if (indexToLocFormat === 0) {
+            newLocaData = new Uint8Array((newNumGlyphs + 1) * 2);
+            const newLocaView = new DataView(newLocaData.buffer);
+            for (let i = 0; i <= numGlyphs; i++) {
+                newLocaView.setUint16(i * 2, offsets[i] / 2);
+            }
+            newLocaView.setUint16((numGlyphs + 1) * 2, glyfData.length / 2);
+            newLocaView.setUint16((numGlyphs + 2) * 2, glyfData.length / 2);
+            newLocaView.setUint16((numGlyphs + 3) * 2, (glyfData.length + finalUnderscoreSize) / 2);
+        } else {
+            newLocaData = new Uint8Array((newNumGlyphs + 1) * 4);
+            const newLocaView = new DataView(newLocaData.buffer);
+            for (let i = 0; i <= numGlyphs; i++) {
+                newLocaView.setUint32(i * 4, offsets[i]);
+            }
+            newLocaView.setUint32((numGlyphs + 1) * 4, glyfData.length);
+            newLocaView.setUint32((numGlyphs + 2) * 4, glyfData.length);
+            newLocaView.setUint32((numGlyphs + 3) * 4, glyfData.length + finalUnderscoreSize);
+        }
+
+        // 4. Rebuild post
+        const postView = new DataView(postData.buffer, postData.byteOffset, postData.byteLength);
+        const postVersion = postView.getUint32(0);
+        let newPostData;
+        if (postVersion === 0x00020000) {
+            const numberOfGlyphs = postView.getUint16(32);
+            const glyphNameIndex = [];
+            for (let i = 0; i < numberOfGlyphs; i++) {
+                glyphNameIndex.push(postView.getUint16(34 + i * 2));
+            }
+            let postOffset = 34 + numberOfGlyphs * 2;
+            const names = [];
+            while (postOffset < postData.length) {
+                const len = postData[postOffset];
+                let str = '';
+                for (let i = 0; i < len; i++) {
+                    str += String.fromCharCode(postData[postOffset + 1 + i]);
+                }
+                names.push(str);
+                postOffset += 1 + len;
+            }
+
+            const newNumberOfGlyphs = numberOfGlyphs + 3;
+            const newNames = ['thsp.capture3', 'thsp.sep3', 'thsp.sep3_underscore'];
+            const nextCustomIndex = 258 + names.length;
+            const newGlyphNameIndex = [...glyphNameIndex, nextCustomIndex, nextCustomIndex + 1, nextCustomIndex + 2];
+            const finalNames = [...names, ...newNames];
+
+            let newSize = 34 + newNumberOfGlyphs * 2;
+            finalNames.forEach(name => {
+                newSize += 1 + name.length;
+            });
+
+            newPostData = new Uint8Array(newSize);
+            const newPostView = new DataView(newPostData.buffer);
+            newPostData.set(postData.subarray(0, 32), 0);
+            newPostView.setUint16(32, newNumberOfGlyphs);
+            for (let i = 0; i < newNumberOfGlyphs; i++) {
+                newPostView.setUint16(34 + i * 2, newGlyphNameIndex[i]);
+            }
+            let writeOffset = 34 + newNumberOfGlyphs * 2;
+            finalNames.forEach(name => {
+                newPostData[writeOffset] = name.length;
+                for (let i = 0; i < name.length; i++) {
+                    newPostData[writeOffset + 1 + i] = name.charCodeAt(i);
+                }
+                writeOffset += 1 + name.length;
+            });
+        } else {
+            newPostData = new Uint8Array(postData);
+        }
+
+        // Assemble
+        const finalTables = {};
+        originalTables.forEach(t => {
+            finalTables[t.tag] = new Uint8Array(arrayBuffer, t.offset, t.length);
+        });
+
+        finalTables['hhea'] = newHheaData;
+        finalTables['maxp'] = newMaxpData;
+        finalTables['hmtx'] = newHmtxData;
+        finalTables['loca'] = newLocaData;
+        finalTables['glyf'] = newGlyfData;
+        finalTables['post'] = newPostData;
+        finalTables['GSUB'] = gsubData;
+
+        // Clear checkSumAdjustment in head
+        const newHeadData = new Uint8Array(headData);
+        const newHeadView = new DataView(newHeadData.buffer, newHeadData.byteOffset, newHeadData.byteLength);
+        newHeadView.setUint32(8, 0);
+        finalTables['head'] = newHeadData;
+
+        const tags = Object.keys(finalTables).sort();
+        const newNumTables = tags.length;
+        let currentOffset = 12 + newNumTables * 16;
+
+        const tableRecords = [];
+        tags.forEach(tag => {
+            const data = finalTables[tag];
+            const length = data.length;
+            const padding = (4 - (length % 4)) % 4;
+            tableRecords.push({
+                tag: tag,
+                data: data,
+                offset: currentOffset,
+                length: length,
+                paddedLength: length + padding
+            });
+            currentOffset += length + padding;
+        });
+
+        const totalSize = currentOffset;
+        const newBuffer = new ArrayBuffer(totalSize);
+        const newBytes = new Uint8Array(newBuffer);
+        const newView = new DataView(newBuffer);
+
+        newView.setUint32(0, 0x00010000);
+        newView.setUint16(4, newNumTables);
+        const entrySelector = Math.floor(Math.log2(newNumTables));
+        const searchRange = Math.pow(2, entrySelector) * 16;
+        const rangeShift = newNumTables * 16 - searchRange;
+        newView.setUint16(6, searchRange);
+        newView.setUint16(8, entrySelector);
+        newView.setUint16(10, rangeShift);
+
+        tableRecords.forEach((r, i) => {
+            const dirOffset = 12 + i * 16;
+            writeTag(newView, dirOffset, r.tag);
+            const checksum = calcChecksum(r.data);
+            newView.setUint32(dirOffset + 4, checksum);
+            newView.setUint32(dirOffset + 8, r.offset);
+            newView.setUint32(dirOffset + 12, r.length);
+            newBytes.set(r.data, r.offset);
+        });
+
+        // Recalculate file checksum and update head
+        const fileChecksum = calcChecksum(newBytes);
+        const adjustment = (0xB1B0AFBA - fileChecksum) >>> 0;
+
+        const headRecord = tableRecords.find(r => r.tag === 'head');
+        if (headRecord) {
+            newView.setUint32(headRecord.offset + 8, adjustment);
+        }
+
+        return newBuffer;
+    }
+
     function patchFont(arrayBuffer, options = {}) {
         if (!opentype) throw new Error("opentype.js is required");
 
@@ -487,6 +763,13 @@
         });
 
         const gsubData = buildDigitGroupingGSUBTable(font, glyphMap, originalGSUBLookupBlobs, options);
+
+        // Try binary patching first (only for TrueType)
+        const binaryPatched = patchTTFBinary(arrayBuffer, font, gsubData);
+        if (binaryPatched) {
+            return binaryPatched;
+        }
+
         let fontBuffer = serializeBaseFont(font);
 
         fontBuffer = injectTable(fontBuffer, 'GSUB', gsubData);
