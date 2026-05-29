@@ -97,7 +97,7 @@
 
     function buildDigitGroupingGSUBTable(font, glyphMap, originalGSUBLookupBlobs, options = {}) {
         const digitGlyphs = ['zero', 'one', 'two', 'three', 'four', 'five', 'six', 'seven', 'eight', 'nine'];
-        const digitGlyphIds = digitGlyphs.map(name => font.nameToGlyphIndex(name)).filter(id => id !== -1);
+        const digitGlyphIds = digitGlyphs.map(name => glyphMap[name]).filter(id => id !== undefined && id !== -1);
         if (digitGlyphIds.length === 0) {
              throw new Error("No digit glyphs found in font");
         }
@@ -324,6 +324,20 @@
                 glyphMap[glyph.name] = i;
             }
         }
+
+        const digitNames = ['zero', 'one', 'two', 'three', 'four', 'five', 'six', 'seven', 'eight', 'nine'];
+        digitNames.forEach((name, idx) => {
+            if (glyphMap[name] === undefined) {
+                const glyphIndex = font.charToGlyphIndex(String(idx));
+                if (glyphIndex !== 0) {
+                    glyphMap[name] = glyphIndex;
+                    const glyph = font.glyphs.get(glyphIndex);
+                    if (glyph) {
+                        glyph.name = name;
+                    }
+                }
+            }
+        });
 
         const gsubData = buildDigitGroupingGSUBTable(font, glyphMap, originalGSUBLookupBlobs, options);
         let fontBuffer = serializeBaseFont(font);
