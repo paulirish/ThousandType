@@ -193,6 +193,10 @@ async function init() {
             finalBuffer = window.DigitGrouper.patchFont(buffer.slice(0));
         }
 
+        const originalFontFace = new FontFace('myFontOriginal', buffer);
+        await originalFontFace.load();
+        document.fonts.add(originalFontFace);
+
         const fontFace = new FontFace('myFont', finalBuffer);
         await fontFace.load();
         document.fonts.add(fontFace);
@@ -390,6 +394,7 @@ async function runDOMVerification() {
   const testText = '123456789 ';
 
   const spanNormal = document.createElement('span');
+  spanNormal.style.fontFamily = '"myFontOriginal"';
   spanNormal.style.fontFeatureSettings = 'normal';
   spanNormal.textContent = testText;
 
