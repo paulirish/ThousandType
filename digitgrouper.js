@@ -694,48 +694,66 @@
         data[pos+1] = val & 0xFF;
     }
 
+    function writeSingleOffset(writer, startPointer, writeItemFn) {
+        const offsetPos = writer.getPointer();
+        writer.addUShort(0);
+        return () => {
+            const offset = writer.getPointer() - startPointer;
+            setUShort(writer.data, offsetPos, offset);
+            writeItemFn(writer);
+        };
+    }
+
+    function writeOffsetList(writer, startPointer, items, writeItemFn) {
+        writer.addUShort(items.length);
+        const offsetsPos = [];
+        items.forEach(() => {
+            offsetsPos.push(writer.getPointer());
+            writer.addUShort(0);
+        });
+        return () => {
+            items.forEach((item, i) => {
+                const offset = writer.getPointer() - startPointer;
+                setUShort(writer.data, offsetsPos[i], offset);
+                writeItemFn(writer, item);
+            });
+        };
+    }
+
     function writeScriptList(writer, scripts) {
         const start = writer.getPointer();
         writer.addUShort(scripts.length);
-        const recordOffsets = [];
+        const writeScripts = [];
         scripts.forEach(s => {
             for(let i=0; i<4; i++) writer.addByte(s.tag.charCodeAt(i));
-            recordOffsets.push(writer.getPointer());
-            writer.addUShort(0);
+            writeScripts.push(writeSingleOffset(writer, start, (w) => writeScriptTable(w, s.script)));
         });
-        scripts.forEach((s, i) => {
-            const offset = writer.getPointer() - start;
-            setUShort(writer.data, recordOffsets[i], offset);
-            writeScriptTable(writer, s.script);
-        });
+        writeScripts.forEach(fn => fn());
     }
 
     function writeScriptTable(writer, script) {
         const start = writer.getPointer();
-        const defaultLangSysOffsetPos = writer.getPointer();
-        writer.addUShort(0); // Placeholder for defaultLangSysOffset
+        
+        let writeDefaultLangSys = null;
+        if (script.defaultLangSys) {
+            writeDefaultLangSys = writeSingleOffset(writer, start, (w) => writeLangSys(w, script.defaultLangSys));
+        } else {
+            writer.addUShort(0);
+        }
+        
         writer.addUShort(script.langSysRecords.length);
-
-        const recordOffsets = [];
+        
+        const writeLangSysRecords = [];
         script.langSysRecords.forEach(ls => {
              for(let i=0; i<4; i++) writer.addByte(ls.tag.charCodeAt(i));
-             recordOffsets.push(writer.getPointer());
-             writer.addUShort(0);
+             writeLangSysRecords.push(writeSingleOffset(writer, start, (w) => writeLangSys(w, ls.langSys)));
         });
 
-        // Write defaultLangSys table (if present) AFTER records
-        if (script.defaultLangSys) {
-            const offset = writer.getPointer() - start;
-            setUShort(writer.data, defaultLangSysOffsetPos, offset);
-            writeLangSys(writer, script.defaultLangSys);
+        if (writeDefaultLangSys) {
+            writeDefaultLangSys();
         }
 
-        // Write other LangSys tables
-        script.langSysRecords.forEach((ls, i) => {
-            const offset = writer.getPointer() - start;
-            setUShort(writer.data, recordOffsets[i], offset);
-            writeLangSys(writer, ls.langSys);
-        });
+        writeLangSysRecords.forEach(fn => fn());
     }
 
     function writeLangSys(writer, langSys) {
@@ -748,17 +766,12 @@
     function writeFeatureList(writer, features) {
         const start = writer.getPointer();
         writer.addUShort(features.length);
-        const recordOffsets = [];
+        const writeFeatures = [];
         features.forEach(f => {
             for(let i=0; i<4; i++) writer.addByte(f.tag.charCodeAt(i));
-            recordOffsets.push(writer.getPointer());
-            writer.addUShort(0);
+            writeFeatures.push(writeSingleOffset(writer, start, (w) => writeFeatureTable(w, f.feature)));
         });
-        features.forEach((f, i) => {
-            const offset = writer.getPointer() - start;
-            setUShort(writer.data, recordOffsets[i], offset);
-            writeFeatureTable(writer, f.feature);
-        });
+        writeFeatures.forEach(fn => fn());
     }
 
     function writeFeatureTable(writer, feature) {
@@ -1029,17 +1042,8 @@
 
     function writeGSUBLookupList(writer, lookups) {
         const start = writer.getPointer();
-        writer.addUShort(lookups.length);
-        const offsetsPos = [];
-        lookups.forEach(() => {
-            offsetsPos.push(writer.getPointer());
-            writer.addUShort(0);
-        });
-        lookups.forEach((l, i) => {
-            const offset = writer.getPointer() - start;
-            setUShort(writer.data, offsetsPos[i], offset);
-            writeGSUBLookupTable(writer, l);
-        });
+        const writeLookups = writeOffsetList(writer, start, lookups, writeGSUBLookupTable);
+        writeLookups();
     }
 
     const GSUB_WRITERS = {
@@ -1057,186 +1061,92 @@
         const start = writer.getPointer();
         writer.addUShort(lookup.lookupType);
         writer.addUShort(lookup.lookupFlag);
-        writer.addUShort(lookup.subtables.length);
-        const offsetsPos = [];
-        lookup.subtables.forEach(() => {
-            offsetsPos.push(writer.getPointer());
-            writer.addUShort(0);
-        });
-
-        const subtableWriter = GSUB_WRITERS[lookup.lookupType];
-        if (!subtableWriter) {
-            throw new Error("Unsupported GSUB lookup type " + lookup.lookupType);
-        }
-
-        lookup.subtables.forEach((st, i) => {
-            const offset = writer.getPointer() - start;
-            setUShort(writer.data, offsetsPos[i], offset);
-            subtableWriter(writer, st);
-        });
+        const writeSubtables = writeOffsetList(writer, start, lookup.subtables, GSUB_WRITERS[lookup.lookupType]);
+        writeSubtables();
     }
 
     function writeGSUBLookupType1(writer, subtable) {
         const start = writer.getPointer();
-        let coverageOffsetPos;
+        let writeCoverageTable;
         if (subtable.substFormat === 1) {
             writer.addUShort(1);
-            coverageOffsetPos = writer.getPointer();
-            writer.addUShort(0);
+            writeCoverageTable = writeSingleOffset(writer, start, (w) => writeCoverage(w, subtable.coverage));
             writer.addUShort(subtable.deltaGlyphId);
         } else if (subtable.substFormat === 2) {
             writer.addUShort(2);
-            coverageOffsetPos = writer.getPointer();
-            writer.addUShort(0);
+            writeCoverageTable = writeSingleOffset(writer, start, (w) => writeCoverage(w, subtable.coverage));
             writer.addUShort(subtable.substitute.length);
             subtable.substitute.forEach(id => writer.addUShort(id));
         } else {
             throw new Error("Unsupported GSUB Lookup Type 1 Subtable Format " + subtable.substFormat);
         }
-        
-        const covOffset = writer.getPointer() - start;
-        setUShort(writer.data, coverageOffsetPos, covOffset);
-        writeCoverage(writer, subtable.coverage);
+        writeCoverageTable();
     }
 
     function writeGSUBLookupType2(writer, subtable) {
         const start = writer.getPointer();
         writer.addUShort(1);
         
-        const coverageOffsetPos = writer.getPointer();
-        writer.addUShort(0);
-        
-        writer.addUShort(subtable.sequences.length);
-        
-        const sequenceOffsetsPos = [];
-        subtable.sequences.forEach(() => {
-            sequenceOffsetsPos.push(writer.getPointer());
-            writer.addUShort(0);
+        const writeCoverageTable = writeSingleOffset(writer, start, (w) => writeCoverage(w, subtable.coverage));
+        const writeSequences = writeOffsetList(writer, start, subtable.sequences, (w, seq) => {
+            w.addUShort(seq.length);
+            seq.forEach(id => w.addUShort(id));
         });
         
-        const covOffset = writer.getPointer() - start;
-        setUShort(writer.data, coverageOffsetPos, covOffset);
-        writeCoverage(writer, subtable.coverage);
-        
-        subtable.sequences.forEach((seq, i) => {
-            const seqOffset = writer.getPointer() - start;
-            setUShort(writer.data, sequenceOffsetsPos[i], seqOffset);
-            writer.addUShort(seq.length);
-            seq.forEach(id => writer.addUShort(id));
-        });
+        writeCoverageTable();
+        writeSequences();
     }
 
     function writeGSUBLookupType4(writer, subtable) {
         const start = writer.getPointer();
         writer.addUShort(1);
         
-        const coverageOffsetPos = writer.getPointer();
-        writer.addUShort(0);
+        const writeCoverageTable = writeSingleOffset(writer, start, (w) => writeCoverage(w, subtable.coverage));
+        const writeLigatureSets = writeOffsetList(writer, start, subtable.ligatureSets, writeGSUBDoubleOffsetLigatureSet);
         
-        writer.addUShort(subtable.ligatureSets.length);
-        
-        const setOffsetsPos = [];
-        subtable.ligatureSets.forEach(() => {
-            setOffsetsPos.push(writer.getPointer());
-            writer.addUShort(0);
-        });
-        
-        subtable.ligatureSets.forEach((ligSet, i) => {
-            const setOffset = writer.getPointer() - start;
-            setUShort(writer.data, setOffsetsPos[i], setOffset);
-            writeGSUBDoubleOffsetLigatureSet(writer, ligSet);
-        });
-
-        const covOffset = writer.getPointer() - start;
-        setUShort(writer.data, coverageOffsetPos, covOffset);
-        writeCoverage(writer, subtable.coverage);
+        writeLigatureSets();
+        writeCoverageTable();
     }
 
     function writeGSUBDoubleOffsetLigatureSet(writer, ligSet) {
         const setStart = writer.getPointer();
-        writer.addUShort(ligSet.length);
-        
-        const ligOffsetsPos = [];
-        ligSet.forEach(() => {
-            ligOffsetsPos.push(writer.getPointer());
-            writer.addUShort(0);
+        const writeLigs = writeOffsetList(writer, setStart, ligSet, (w, lig) => {
+            w.addUShort(lig.ligGlyph);
+            w.addUShort(lig.components.length + 1);
+            lig.components.forEach(id => w.addUShort(id));
         });
-        
-        ligSet.forEach((lig, i) => {
-            const ligOffset = writer.getPointer() - setStart; // relative to setStart
-            setUShort(writer.data, ligOffsetsPos[i], ligOffset);
-            
-            writer.addUShort(lig.ligGlyph);
-            writer.addUShort(lig.components.length + 1);
-            lig.components.forEach(id => writer.addUShort(id));
-        });
+        writeLigs();
     }
 
     function writeGSUBLookupType8(writer, subtable) {
         const start = writer.getPointer();
         writer.addUShort(1);
         
-        const coverageOffsetPos = writer.getPointer();
-        writer.addUShort(0);
-        
-        writer.addUShort(subtable.backtrackCoverages.length);
-        const backtrackOffsetsPos = [];
-        subtable.backtrackCoverages.forEach(() => {
-            backtrackOffsetsPos.push(writer.getPointer());
-            writer.addUShort(0);
-        });
-        
-        writer.addUShort(subtable.lookaheadCoverages.length);
-        const lookaheadOffsetsPos = [];
-        subtable.lookaheadCoverages.forEach(() => {
-            lookaheadOffsetsPos.push(writer.getPointer());
-            writer.addUShort(0);
-        });
+        const writeCoverageTable = writeSingleOffset(writer, start, (w) => writeCoverage(w, subtable.coverage));
+        const writeBacktrack = writeOffsetList(writer, start, subtable.backtrackCoverages, writeCoverage);
+        const writeLookahead = writeOffsetList(writer, start, subtable.lookaheadCoverages, writeCoverage);
         
         writer.addUShort(subtable.substitutes.length);
         subtable.substitutes.forEach(id => writer.addUShort(id));
         
-        const covOffset = writer.getPointer() - start;
-        setUShort(writer.data, coverageOffsetPos, covOffset);
-        writeCoverage(writer, subtable.coverage);
-        
-        subtable.backtrackCoverages.forEach((cov, i) => {
-            const offset = writer.getPointer() - start;
-            setUShort(writer.data, backtrackOffsetsPos[i], offset);
-            writeCoverage(writer, cov);
-        });
-        
-        subtable.lookaheadCoverages.forEach((cov, i) => {
-            const offset = writer.getPointer() - start;
-            setUShort(writer.data, lookaheadOffsetsPos[i], offset);
-            writeCoverage(writer, cov);
-        });
+        writeCoverageTable();
+        writeBacktrack();
+        writeLookahead();
     }
 
     function writeGSUBTable(scripts, features, lookups) {
         const writer = new BinaryWriter();
         writer.addULong(0x00010000); // Version 1.0
         
-        const scriptListOffsetPos = writer.getPointer(); writer.addUShort(0);
-        const featureListOffsetPos = writer.getPointer(); writer.addUShort(0);
-        const lookupListOffsetPos = writer.getPointer(); writer.addUShort(0);
+        const writeScripts = writeSingleOffset(writer, 0, (w) => writeScriptList(w, scripts));
+        const writeFeatures = writeSingleOffset(writer, 0, (w) => writeFeatureList(w, features));
+        const writeLookups = writeSingleOffset(writer, 0, (w) => writeGSUBLookupList(w, lookups));
         
-        const scriptListOffset = writer.getPointer();
-        writeScriptList(writer, scripts);
+        writeScripts();
+        writeFeatures();
+        writeLookups();
         
-        const featureListOffset = writer.getPointer();
-        writeFeatureList(writer, features);
-        
-        const lookupListOffset = writer.getPointer();
-        writeGSUBLookupList(writer, lookups);
-        
-        const data = writer.getData();
-        
-        setUShort(data, scriptListOffsetPos, scriptListOffset);
-        setUShort(data, featureListOffsetPos, featureListOffset);
-        setUShort(data, lookupListOffsetPos, lookupListOffset);
-        
-        return data;
+        return writer.getData();
     }
 
     function writeGSUB(lookupType, rules, glyphMap) {
