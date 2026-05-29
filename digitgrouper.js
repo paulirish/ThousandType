@@ -422,7 +422,9 @@
         delete font.tables.gpos;
         delete font.tables.gsub;
 
+        font._fastSerialization = true;
         let fontBuffer = font.toArrayBuffer();
+        delete font._fastSerialization;
 
         if (originalGpos) font.tables.gpos = originalGpos;
         if (originalGsub) font.tables.gsub = originalGsub;
