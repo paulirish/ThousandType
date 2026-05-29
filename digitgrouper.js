@@ -765,10 +765,13 @@
         const gsubData = buildDigitGroupingGSUBTable(font, glyphMap, originalGSUBLookupBlobs, options);
 
         // Try binary patching first (only for TrueType)
+        console.log('Attempting patchTTFBinary...');
         const binaryPatched = patchTTFBinary(arrayBuffer, font, gsubData);
         if (binaryPatched) {
+            console.log('patchTTFBinary SUCCESS');
             return binaryPatched;
         }
+        console.log('patchTTFBinary FAILED (returned null)');
 
         let fontBuffer = serializeBaseFont(font);
 
@@ -1041,7 +1044,7 @@
 
     function writeLangSys(writer, langSys) {
         writer.addUShort(0);
-        writer.addUShort(langSys.requiredFeatureIndex);
+        writer.addUShort(langSys.requiredFeatureIndex !== undefined ? langSys.requiredFeatureIndex : (langSys.reqFeatureIndex !== undefined ? langSys.reqFeatureIndex : 0xffff));
         writer.addUShort(langSys.featureIndexes.length);
         langSys.featureIndexes.forEach(idx => writer.addUShort(idx));
     }

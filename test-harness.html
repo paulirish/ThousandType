@@ -112,10 +112,10 @@
   }
   .bulk-row {
     display: grid;
-    grid-template-columns: 350px 180px 180px 120px;
+    grid-template-columns: 300px 1fr;
     gap: 15px;
     align-items: center;
-    padding: 8px 12px;
+    padding: 12px;
     border-bottom: 1px solid #eee;
     font-size: 14px;
   }
@@ -133,6 +133,21 @@
   }
   .bulk-row .width-diff {
     font-weight: bold;
+    margin-top: 4px;
+    font-size: 13px;
+  }
+  .comparison-grid {
+    display: grid;
+    grid-template-columns: 50px 1fr;
+    row-gap: 6px;
+    align-items: center;
+  }
+  .comparison-label {
+    font-family: sans-serif;
+    font-size: 10px;
+    color: #888;
+    text-transform: uppercase;
+    letter-spacing: 0.5px;
   }
 </style>
 <script src="node_modules/opentype.js/dist/opentype.js"></script>
@@ -520,10 +535,8 @@ async function runBulkTest() {
         header.style.fontWeight = 'bold';
         header.style.borderBottom = '2px solid #ccc';
         header.innerHTML = `
-            <div>Font Name & Patch Time</div>
-            <div>Original (123456789 )</div>
-            <div>Patched (123456789 )</div>
-            <div>Width Diff</div>
+            <div>Font Details</div>
+            <div>Comparison (123456789 )</div>
         `;
         resultsDiv.appendChild(header);
 
@@ -533,8 +546,17 @@ async function runBulkTest() {
             row.className = 'bulk-row';
             
             const infoDiv = document.createElement('div');
-            infoDiv.className = 'font-info';
-            infoDiv.textContent = `${f.name} (fetching...)`;
+            infoDiv.className = 'font-info-container';
+            
+            const fontNameDiv = document.createElement('div');
+            fontNameDiv.className = 'font-info';
+            fontNameDiv.textContent = `${f.name} (fetching...)`;
+            infoDiv.appendChild(fontNameDiv);
+            
+            const diffDiv = document.createElement('div');
+            diffDiv.className = 'width-diff';
+            infoDiv.appendChild(diffDiv);
+            
             row.appendChild(infoDiv);
             resultsDiv.appendChild(row);
 
@@ -546,7 +568,7 @@ async function runBulkTest() {
                 if (!fontRes.ok) throw new Error(`Fetch status ${fontRes.status}`);
                 const buffer = await fontRes.arrayBuffer();
 
-                infoDiv.textContent = `${f.name} (patching...)`;
+                fontNameDiv.textContent = `${f.name} (patching...)`;
 
                 const start = performance.now();
                 let patchedBuffer;
@@ -592,26 +614,32 @@ async function runBulkTest() {
                 }
 
                 if (patchError) {
-                    infoDiv.innerHTML = `${f.name} <span style="color:red">(patch failed: ${patchError.message})</span>`;
+                    fontNameDiv.innerHTML = `${f.name} <span style="color:red">(patch failed: ${patchError.message})</span>`;
                     patchSpan.style.color = 'red';
                     patchSpan.textContent = 'N/A';
                 } else {
-                    infoDiv.textContent = `${f.name} (patched in ${elapsed.toFixed(0)}ms)`;
+                    fontNameDiv.textContent = `${f.name} (${elapsed.toFixed(0)}ms)`;
                 }
 
-                const cell1 = document.createElement('div');
-                cell1.appendChild(origSpan);
+                const comparisonGrid = document.createElement('div');
+                comparisonGrid.className = 'comparison-grid';
                 
-                const cell2 = document.createElement('div');
-                cell2.appendChild(patchSpan);
+                const labelBefore = document.createElement('span');
+                labelBefore.className = 'comparison-label';
+                labelBefore.textContent = 'Before';
+                
+                const labelAfter = document.createElement('span');
+                labelAfter.className = 'comparison-label';
+                labelAfter.textContent = 'After';
+                
+                comparisonGrid.appendChild(labelBefore);
+                comparisonGrid.appendChild(origSpan);
+                comparisonGrid.appendChild(labelAfter);
+                comparisonGrid.appendChild(patchSpan);
 
                 row.innerHTML = '';
                 row.appendChild(infoDiv);
-                row.appendChild(cell1);
-                row.appendChild(cell2);
-
-                const diffDiv = document.createElement('div');
-                diffDiv.className = 'width-diff';
+                row.appendChild(comparisonGrid);
 
                 if (patchLoaded) {
                     const widthOrig = origSpan.getBoundingClientRect().width;
@@ -620,21 +648,20 @@ async function runBulkTest() {
 
                     if (diff > 0) {
                         diffDiv.style.color = 'blue';
-                        diffDiv.textContent = `+${diff.toFixed(1)}px`;
+                        diffDiv.textContent = `Diff: +${diff.toFixed(1)}px`;
                     } else if (diff < 0) {
                         diffDiv.style.color = 'orange';
-                        diffDiv.textContent = `${diff.toFixed(1)}px`;
+                        diffDiv.textContent = `Diff: ${diff.toFixed(1)}px`;
                     } else {
                         diffDiv.style.color = 'gray';
-                        diffDiv.textContent = '0px';
+                        diffDiv.textContent = 'Diff: 0px';
                     }
                 } else {
-                    diffDiv.textContent = 'N/A';
+                    diffDiv.textContent = 'Diff: N/A';
                 }
-                row.appendChild(diffDiv);
 
             } catch (err) {
-                infoDiv.innerHTML = `${f.name} <span style="color:red">(error: ${err.message})</span>`;
+                fontNameDiv.innerHTML = `${f.name} <span style="color:red">(error: ${err.message})</span>`;
             }
 
             // Yield execution
