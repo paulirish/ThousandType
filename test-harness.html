@@ -106,6 +106,34 @@
     max-width: 100%;
     display: block;
   }
+  #bulk-results-container {
+    grid-column: 1 / span 2;
+    margin-top: 20px;
+  }
+  .bulk-row {
+    display: grid;
+    grid-template-columns: 350px 180px 180px 120px;
+    gap: 15px;
+    align-items: center;
+    padding: 8px 12px;
+    border-bottom: 1px solid #eee;
+    font-size: 14px;
+  }
+  .bulk-row:nth-child(even) {
+    background: #fafafa;
+  }
+  .bulk-row .font-info {
+    font-weight: 500;
+  }
+  .bulk-row .original-text {
+    font-size: 24px;
+  }
+  .bulk-row .patched-text {
+    font-size: 24px;
+  }
+  .bulk-row .width-diff {
+    font-weight: bold;
+  }
 </style>
 <script src="node_modules/opentype.js/dist/opentype.js"></script>
 <script src="digitgrouper.js"></script>
@@ -128,6 +156,8 @@
       <option value="dgsp">dgsp (Spaces)</option>
       <option value="none">None (Disable Grouping)</option>
     </select>
+
+    <button id="run-bulk-test" style="margin-left: 10px; padding: 5px 10px; cursor: pointer;">Run Bulk Test</button>
   </div>
 </header>
 
@@ -152,6 +182,11 @@
       <div id="dom-verification-holder"></div>
     </div>
   </div>
+</div>
+
+<div id="bulk-results-container" class="panel" style="max-width: 1200px; margin: 20px auto; display: none;">
+  <h3>Bulk Verification Results</h3>
+  <div id="bulk-results"></div>
 </div>
 
 <script>
@@ -190,7 +225,12 @@ async function init() {
                 console.error("DigitGrouper library not loaded.");
                 return;
             }
-            finalBuffer = window.DigitGrouper.patchFont(buffer.slice(0));
+            try {
+                finalBuffer = window.DigitGrouper.patchFont(buffer.slice(0));
+            } catch (patchError) {
+                console.warn(`Patch failed for ${fontUrl}:`, patchError);
+                finalBuffer = buffer;
+            }
         }
 
         const originalFontFace = new FontFace('myFontOriginal', buffer);
@@ -239,6 +279,12 @@ function setupTest() {
 
       // Checkbox to toggle patch
       document.querySelector('#patch-toggle').addEventListener('change', reloadWithParams);
+
+      // Run Bulk Test button click
+      const runBulkTestBtn = document.getElementById('run-bulk-test');
+      if (runBulkTestBtn) {
+          runBulkTestBtn.addEventListener('click', runBulkTest);
+      }
 
       // Initial run of tests
       document.querySelector('#choice').dispatchEvent(new Event('change'));
@@ -450,6 +496,152 @@ async function runDOMVerification() {
     <p style="margin: 5px 0;">Width Diff: <strong style="color: ${diff !== 0 ? 'blue' : 'black'}">${diff.toFixed(2)}px (${percent}%)</strong></p>
   `;
   holder.appendChild(resultsDiv);
+}
+
+async function runBulkTest() {
+    const container = document.getElementById('bulk-results-container');
+    const resultsDiv = document.getElementById('bulk-results');
+    if (!container || !resultsDiv) return;
+
+    container.style.display = 'block';
+    resultsDiv.innerHTML = '<p>Loading fonts list...</p>';
+
+    try {
+        const response = await fetch('test_fonts/fonts.json');
+        if (!response.ok) throw new Error("Failed to fetch fonts.json");
+        const fonts = await response.json();
+        
+        resultsDiv.innerHTML = '';
+
+        // Add table headers
+        const header = document.createElement('div');
+        header.className = 'bulk-row';
+        header.style.fontWeight = 'bold';
+        header.style.borderBottom = '2px solid #ccc';
+        header.innerHTML = `
+            <div>Font Name & Patch Time</div>
+            <div>Original (123456789 )</div>
+            <div>Patched (123456789 )</div>
+            <div>Width Diff</div>
+        `;
+        resultsDiv.appendChild(header);
+
+        for (let i = 0; i < fonts.length; i++) {
+            const f = fonts[i];
+            const row = document.createElement('div');
+            row.className = 'bulk-row';
+            
+            const infoDiv = document.createElement('div');
+            infoDiv.className = 'font-info';
+            infoDiv.textContent = `${f.name} (fetching...)`;
+            row.appendChild(infoDiv);
+            resultsDiv.appendChild(row);
+
+            // Yield execution
+            await (window.scheduler?.yield() || new Promise(resolve => setTimeout(resolve, 0)));
+
+            try {
+                const fontRes = await fetch(f.path);
+                if (!fontRes.ok) throw new Error(`Fetch status ${fontRes.status}`);
+                const buffer = await fontRes.arrayBuffer();
+
+                infoDiv.textContent = `${f.name} (patching...)`;
+
+                const start = performance.now();
+                let patchedBuffer;
+                let patchError = null;
+                try {
+                    patchedBuffer = window.DigitGrouper.patchFont(buffer.slice(0));
+                } catch (err) {
+                    patchError = err;
+                }
+                const elapsed = performance.now() - start;
+
+                const familyOrig = `myFontOriginal_${i}`;
+                const origSpan = document.createElement('span');
+                origSpan.className = 'original-text';
+                origSpan.textContent = '123456789 ';
+
+                try {
+                    const faceOrig = new FontFace(familyOrig, buffer);
+                    await faceOrig.load();
+                    document.fonts.add(faceOrig);
+                    origSpan.style.fontFamily = `"${familyOrig}"`;
+                } catch (fontErr) {
+                    console.warn(`Failed to load original FontFace for ${f.name}:`, fontErr);
+                }
+
+                const patchSpan = document.createElement('span');
+                patchSpan.className = 'patched-text';
+                patchSpan.textContent = '123456789 ';
+
+                let patchLoaded = false;
+                if (!patchError) {
+                    const familyPatched = `myFont_${i}`;
+                    try {
+                        const facePatched = new FontFace(familyPatched, patchedBuffer);
+                        await facePatched.load();
+                        document.fonts.add(facePatched);
+                        patchSpan.style.fontFamily = `"${familyPatched}"`;
+                        patchLoaded = true;
+                    } catch (fontErr) {
+                        console.warn(`Failed to load patched FontFace for ${f.name}:`, fontErr);
+                        patchError = fontErr;
+                    }
+                }
+
+                if (patchError) {
+                    infoDiv.innerHTML = `${f.name} <span style="color:red">(patch failed: ${patchError.message})</span>`;
+                    patchSpan.style.color = 'red';
+                    patchSpan.textContent = 'N/A';
+                } else {
+                    infoDiv.textContent = `${f.name} (patched in ${elapsed.toFixed(0)}ms)`;
+                }
+
+                const cell1 = document.createElement('div');
+                cell1.appendChild(origSpan);
+                
+                const cell2 = document.createElement('div');
+                cell2.appendChild(patchSpan);
+
+                row.innerHTML = '';
+                row.appendChild(infoDiv);
+                row.appendChild(cell1);
+                row.appendChild(cell2);
+
+                const diffDiv = document.createElement('div');
+                diffDiv.className = 'width-diff';
+
+                if (patchLoaded) {
+                    const widthOrig = origSpan.getBoundingClientRect().width;
+                    const widthPatched = patchSpan.getBoundingClientRect().width;
+                    const diff = widthPatched - widthOrig;
+
+                    if (diff > 0) {
+                        diffDiv.style.color = 'blue';
+                        diffDiv.textContent = `+${diff.toFixed(1)}px`;
+                    } else if (diff < 0) {
+                        diffDiv.style.color = 'orange';
+                        diffDiv.textContent = `${diff.toFixed(1)}px`;
+                    } else {
+                        diffDiv.style.color = 'gray';
+                        diffDiv.textContent = '0px';
+                    }
+                } else {
+                    diffDiv.textContent = 'N/A';
+                }
+                row.appendChild(diffDiv);
+
+            } catch (err) {
+                infoDiv.innerHTML = `${f.name} <span style="color:red">(error: ${err.message})</span>`;
+            }
+
+            // Yield execution
+            await (window.scheduler?.yield() || new Promise(resolve => setTimeout(resolve, 0)));
+        }
+    } catch (err) {
+        resultsDiv.innerHTML = `<p style="color:red">Error: ${err.message}</p>`;
+    }
 }
 
 init();
