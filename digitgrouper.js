@@ -12,6 +12,145 @@
     }
 }(typeof self !== 'undefined' ? self : this, function (opentype) {
 
+    if (opentype && opentype.Font && !opentype.Font.prototype._originalToTables) {
+        opentype.Font.prototype._originalToTables = opentype.Font.prototype.toTables;
+        opentype.Font.prototype.toTables = function() {
+            function computeCheckSum(bytes) {
+                let sum = 0;
+                const count = Math.floor((bytes.length + 3) / 4);
+                for (let i = 0; i < count; i += 1) {
+                    sum += (bytes[i * 4] << 24) +
+                           (bytes[i * 4 + 1] << 16) +
+                           (bytes[i * 4 + 2] << 8) +
+                           (bytes[i * 4 + 3] || 0);
+                }
+                return sum & 0xFFFFFFFF;
+            }
+
+            // Fix OS/2 usMaxContext
+            if (this.tables && this.tables.os2) {
+                if (this.tables.os2.usMaxContent !== undefined) {
+                    this.tables.os2.usMaxContext = this.tables.os2.usMaxContent;
+                }
+            }
+
+            const sfntTable = this._originalToTables();
+
+            if (sfntTable && sfntTable.fields) {
+                // Fix post Table Metrics
+                const postField = sfntTable.fields.find(f => f.name === 'post table');
+                if (postField && postField.value && this.tables && this.tables.post) {
+                    const postTable = this.tables.post;
+                    if (postTable.italicAngle !== undefined) {
+                        postField.value.italicAngle = Math.round(postTable.italicAngle * 0x10000);
+                    }
+                    if (postTable.underlinePosition !== undefined) {
+                        postField.value.underlinePosition = postTable.underlinePosition;
+                    }
+                    if (postTable.underlineThickness !== undefined) {
+                        postField.value.underlineThickness = postTable.underlineThickness;
+                    }
+                }
+
+                // Fix CFF FontBBox
+                const cffField = sfntTable.fields.find(f => f.name === 'CFF  table');
+                if (cffField && cffField.value && this.tables && this.tables.head) {
+                    const head = this.tables.head;
+                    const cffTable = cffField.value;
+                    const topDictIndex = cffTable.topDictIndex;
+                    if (topDictIndex && topDictIndex.topDicts && topDictIndex.topDicts[0]) {
+                        const topDict = topDictIndex.topDicts[0].value;
+                        if (topDict && topDict.dict) {
+                            const oldBBox = topDict.dict[5] ? topDict.dict[5].value : [0, 0, 0, 0];
+                            const bbox = [head.xMin, head.yMin, head.xMax, head.yMax];
+
+                            function sizeOfNumber(v) {
+                                if (v >= -107 && v <= 107) return 1;
+                                if (v >= 108 && v <= 1131) return 2;
+                                if (v >= -1131 && v <= -108) return 2;
+                                if (v >= -32768 && v <= 32767) return 3;
+                                return 5;
+                            }
+                            function sizeOfBBox(b) {
+                                return b.reduce((sum, v) => sum + sizeOfNumber(v), 0);
+                            }
+
+                            const diff = sizeOfBBox(bbox) - sizeOfBBox(oldBBox);
+
+                            if (topDict.dict[5]) {
+                                topDict.dict[5].value = bbox;
+                            } else {
+                                topDict.dict[5] = {
+                                    name: 'fontBBox',
+                                    type: ['number', 'number', 'number', 'number'],
+                                    value: bbox
+                                };
+                            }
+
+                            if (diff !== 0) {
+                                if (topDict.dict[15]) topDict.dict[15].value += diff;
+                                if (topDict.dict[17]) topDict.dict[17].value += diff;
+                                if (topDict.dict[18]) topDict.dict[18].value[1] += diff;
+
+                                // Reconstruct the SFNT directory table fields to fix padding issues
+                                const tables = sfntTable.fields.filter(f => f.name.endsWith(' table')).map(f => f.value);
+                                const recordFields = sfntTable.fields.filter(f => f.name.endsWith(' Table Record'));
+
+                                const newTableFields = [];
+                                let offset = 12 + recordFields.length * 16;
+                                while (offset % 4 !== 0) {
+                                    offset += 1;
+                                    newTableFields.push({name: 'padding', type: 'BYTE', value: 0});
+                                }
+
+                                for (let i = 0; i < tables.length; i += 1) {
+                                    const t = tables[i];
+                                    const tableLength = t.sizeOf();
+
+                                    const recordField = recordFields.find(rf => rf.value.tag === t.tableName);
+                                    if (recordField) {
+                                        const tableRecord = recordField.value;
+                                        tableRecord.offset = offset;
+                                        tableRecord.length = tableLength;
+                                        if (t.tableName === 'head') {
+                                            t.checkSumAdjustment = 0;
+                                        }
+                                        tableRecord.checkSum = computeCheckSum(t.encode());
+                                    }
+
+                                    newTableFields.push({name: t.tableName + ' table', type: 'RECORD', value: t});
+                                    offset += tableLength;
+                                    while (offset % 4 !== 0) {
+                                        offset += 1;
+                                        newTableFields.push({name: 'padding', type: 'BYTE', value: 0});
+                                    }
+                                }
+
+                                const headerFields = sfntTable.fields.slice(0, 5);
+                                recordFields.sort(function(r1, r2) {
+                                    if (r1.value.tag > r2.value.tag) return 1;
+                                    return -1;
+                                });
+
+                                sfntTable.fields = headerFields.concat(recordFields).concat(newTableFields);
+
+                                const headField = newTableFields.find(f => f.name === 'head table');
+                                if (headField) {
+                                    const headTable = headField.value;
+                                    const bytes = sfntTable.encode();
+                                    const checkSum = computeCheckSum(bytes);
+                                    headTable.checkSumAdjustment = 0xB1B0AFBA - checkSum;
+                                }
+                            }
+                        }
+                    }
+                }
+            }
+
+            return sfntTable;
+        };
+    }
+
     let wawoff2 = null;
     if (typeof require === 'function') {
         try {
@@ -368,7 +507,6 @@
                 length: view.getUint32(offset + 12)
             });
         }
-
         const checksum = calcChecksum(tableData);
 
         const existingIndex = entries.findIndex(e => e.tag === tag);
