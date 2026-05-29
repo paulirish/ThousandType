@@ -237,17 +237,18 @@ async function init() {
         await originalFontFace.load();
         document.fonts.add(originalFontFace);
 
+        window.currentFont = null;
+        try {
+            window.currentFont = opentype.parse(finalBuffer);
+            console.log("Successfully parsed patched font with opentype.js!");
+        } catch (e) {
+            console.error("Failed to parse patched font with opentype.js:", e);
+        }
+
         const fontFace = new FontFace('myFont', finalBuffer);
         await fontFace.load();
         document.fonts.add(fontFace);
         console.log(`Loaded ${fontUrl} (${patchParam ? 'patched' : 'unpatched'}) as 'myFont'`);
-
-        window.currentFont = null;
-        try {
-            window.currentFont = opentype.parse(finalBuffer);
-        } catch (e) {
-            console.warn("Failed to parse font with opentype.js:", e);
-        }
 
         setupTest();
     } catch (e) {
@@ -314,7 +315,7 @@ async function runCanvasTest() {
     }
 
     // Wait a frame to ensure style is applied to canvas element before drawing
-    await new Promise(resolve => requestAnimationFrame(resolve));
+    await new Promise(resolve => setTimeout(resolve, 50));
 
     ctx.font = `${fontSize}px "myFont"`;
     ctx.textBaseline = 'alphabetic';
