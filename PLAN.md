@@ -21,11 +21,11 @@ This document tracks planned improvements, roadmap phases, and known bugs.
   - Simplify package.json scripts to have clean `pnpm test` and `pnpm test:e2e` separation.
 
 ## Phase 2: Roboto Family Patching & Spacing Diagnostics (Current)
-- [ ] **Fix Roboto Fonts Grouping/Size Bug**:
+- [x] **Fix Roboto Fonts Grouping/Size Bug**:
   - Investigate why Roboto family fonts (`Roboto-Black.ttf` through `Roboto-ThinItalic.ttf`) fail binary patching and shrink (falling back to CFF path).
   - Write unit tests in `tests/unit/roboto.test.js` to reproduce.
   - Implement a fix in `digitgrouper.js` to support these fonts in `patchTTFBinary`.
-- [ ] **Improve Test Harness for Spacing/Kerning Checks**:
+- [x] **Improve Test Harness for Spacing/Kerning Checks**:
   - Refactor `test-harness.html` bulk test mode to stack Original and Patched text vertically (aligned character-by-character) instead of side-by-side.
 
 ## Phase 3: Core Engine Robustness (Roadmap)
