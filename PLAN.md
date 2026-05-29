@@ -14,8 +14,7 @@ This document tracks planned improvements, roadmap phases, and known bugs.
   - Avoid full CFF serialization (`font.toArrayBuffer()`) inside `opentype.js` which discards TTF hinting tables (`fpgm`, `prep`, `cvt `, `gasp`), causing the vertical height discrepancy bug.
   - Build a lightweight TTF binary patcher in JS to manually append new empty separator glyphs (`thsp.capture3`, `thsp.sep3`) to `glyf`/`loca` tables, update `hmtx`/`maxp`/`post`, and inject the compiled GSUB table directly into the original TTF buffer.
   - This preserves the original TTF format, keeps 100% of hinting intact, and reduces patch execution time to <50ms.
-- [ ] **Hexadecimal Support**: Add GSUB/GPOS rules to group hex values (every 4 digits, after `0x`).
-- [ ] **Decimal Support**: Add rules for decimal components (grouping left-to-right).
+
 - [ ] **Monospace / Terminal Grouping Support (Pinching)**:
   - Implement horizontal "pinching" of digits for monospaced fonts to preserve the rigid grid.
   - Create left- and right-shifted alternate glyphs dynamically in JS by translating outline vectors (`x` coordinates) while keeping `advanceWidth` unchanged.
