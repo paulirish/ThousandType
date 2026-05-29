@@ -1,13 +1,4 @@
-const { test, expect } = require('@playwright/test');
-
-test.beforeEach(({ page }) => {
-  page.on('console', msg => {
-    console.log(`[PAGE ${msg.type()}] ${msg.text()}`);
-  });
-  page.on('pageerror', err => {
-    console.error('[PAGE ERROR]', err.stack || err.message);
-  });
-});
+const { test, expect } = require('./helpers.js');
 
 test('SF Pro Ultralight font loads and GROUPS digits', async ({ page }) => {
   const fontPath = encodeURIComponent('test_fonts/srcfonts/SF - TrueType versions/SF Pro/sf-pro-display_ultralight.ttf');
