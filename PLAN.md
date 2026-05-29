@@ -20,6 +20,9 @@ This document tracks planned improvements, roadmap phases, and known bugs.
   - Implement horizontal "pinching" of digits for monospaced fonts to preserve the rigid grid.
   - Create left- and right-shifted alternate glyphs dynamically in JS by translating outline vectors (`x` coordinates) while keeping `advanceWidth` unchanged.
   - Implement GSUB lookups to swap standard digits with these pre-shifted alternates at grouping intervals.
+- [ ] **GSUB Writer Refactoring (Code Quality)**:
+  - Refactor the binary writers in `digitgrouper.js` (like `writeGSUBLookupType2`, `writeGSUBLookupType4`, etc.) to use a shared `writeOffsetList` and `writeSingleOffset` helper.
+  - This removes duplicate offset-writing logic and makes the compiler declarative and less prone to offset bugs.
 
 ## Phase 3: Chrome Extension Integration
 - [ ] **Bundling**: Convert `digitgrouper.js` into a web-safe bundle compatible with Chrome Extensions (using esbuild/rollup).
