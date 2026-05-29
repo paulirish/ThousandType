@@ -1,8 +1,18 @@
 const { test, expect } = require('@playwright/test');
 
+test.beforeEach(async ({ page }) => {
+  page.on('console', msg => {
+    if (msg.type() === 'error') {
+      throw new Error(`Console error in page: ${msg.text()}`);
+    }
+  });
+  page.on('pageerror', err => {
+    throw new Error(`Uncaught page error: ${err.stack || err.message}`);
+  });
+});
+
 test('digit grouping infrastructure is present', async ({ page }) => {
   await page.goto('http://localhost:3001/test-harness.html');
-  await page.waitForFunction(() => document.fonts.status === 'loaded');
   await page.waitForSelector('#dom-verification');
 
   const verificationHeader = await page.locator('#dom-verification h3').innerText();
@@ -11,7 +21,7 @@ test('digit grouping infrastructure is present', async ({ page }) => {
 
 test('calt (Underscores) option works and detects underscores', async ({ page }) => {
   await page.goto('http://localhost:3001/test-harness.html');
-  await page.waitForFunction(() => document.fonts.status === 'loaded');
+  await page.waitForSelector('#dom-verification');
   
   // Select "calt"
   await page.selectOption('#choice', 'calt');
@@ -24,7 +34,7 @@ test('calt (Underscores) option works and detects underscores', async ({ page })
 
 test('dgsp (Spaces) option works and detects space grouping without underscores', async ({ page }) => {
   await page.goto('http://localhost:3001/test-harness.html');
-  await page.waitForFunction(() => document.fonts.status === 'loaded');
+  await page.waitForSelector('#dom-verification');
   
   // Select "dgsp"
   await page.selectOption('#choice', 'dgsp');
@@ -37,7 +47,7 @@ test('dgsp (Spaces) option works and detects space grouping without underscores'
 
 test('Default (no explicit css) option groups by default using calt (underscores)', async ({ page }) => {
   await page.goto('http://localhost:3001/test-harness.html');
-  await page.waitForFunction(() => document.fonts.status === 'loaded');
+  await page.waitForSelector('#dom-verification');
   
   // Select "default"
   await page.selectOption('#choice', 'default');
@@ -50,7 +60,7 @@ test('Default (no explicit css) option groups by default using calt (underscores
 
 test('None (explicitly disabled) option does not group', async ({ page }) => {
   await page.goto('http://localhost:3001/test-harness.html');
-  await page.waitForFunction(() => document.fonts.status === 'loaded');
+  await page.waitForSelector('#dom-verification');
   
   // Select "none"
   await page.selectOption('#choice', 'none');
