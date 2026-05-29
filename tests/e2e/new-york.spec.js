@@ -1,13 +1,4 @@
-const { test, expect } = require('@playwright/test');
-
-test.beforeEach(({ page }) => {
-  page.on('console', msg => {
-    console.log(`[PAGE ${msg.type()}] ${msg.text()}`);
-  });
-  page.on('pageerror', err => {
-    console.error('[PAGE ERROR]', err.message);
-  });
-});
+const { test, expect } = require('./helpers.js');
 
 test('New York font loads and works with patch', async ({ page }) => {
   // We need to encode the font path

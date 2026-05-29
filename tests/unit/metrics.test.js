@@ -3,7 +3,7 @@ const path = require('node:path');
 const assert = require('node:assert');
 const test = require('node:test');
 const opentype = require('opentype.js');
-const DigitGrouper = require('../digitgrouper.js');
+const DigitGrouper = require('../../digitgrouper.js');
 
 function getSfntTableTags(buffer) {
   const view = new DataView(buffer);
@@ -21,7 +21,7 @@ function getSfntTableTags(buffer) {
 }
 
 test.skip('Vertical metrics and hinting tables preservation', () => {
-  const fontPath = path.join(__dirname, '../test_fonts/srcfonts/SF - TrueType versions/SF Pro/sf-pro-text_ultralight.ttf');
+  const fontPath = path.join(__dirname, '../../test_fonts/srcfonts/SF - TrueType versions/SF Pro/sf-pro-text_ultralight.ttf');
   const buffer = fs.readFileSync(fontPath);
   
   // 1. Verify original font outlinesFormat is truetype

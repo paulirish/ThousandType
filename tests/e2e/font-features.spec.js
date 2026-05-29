@@ -1,15 +1,4 @@
-const { test, expect } = require('@playwright/test');
-
-test.beforeEach(async ({ page }) => {
-  page.on('console', msg => {
-    if (msg.type() === 'error') {
-      throw new Error(`Console error in page: ${msg.text()}`);
-    }
-  });
-  page.on('pageerror', err => {
-    throw new Error(`Uncaught page error: ${err.stack || err.message}`);
-  });
-});
+const { test, expect } = require('./helpers.js');
 
 test('digit grouping infrastructure is present', async ({ page }) => {
   await page.goto('http://localhost:3001/test-harness.html');
