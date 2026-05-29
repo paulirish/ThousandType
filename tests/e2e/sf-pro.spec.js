@@ -8,6 +8,8 @@ test('SF Pro Ultralight font loads and GROUPS digits', async ({ page }) => {
   await page.selectOption('#choice', 'dgsp');
   
   const canvasLog = page.locator('#canvas-log');
+  await expect(canvasLog).toContainText('PASSED');
+  console.log('SF PRO CANVAS LOG:\n', await canvasLog.textContent());
   // This should contain the PASSED message (grouping works)
   await expect(canvasLog).toContainText('PASSED: Larger gaps detected at grouping positions!');
   await expect(canvasLog).toContainText('Detected: No underscores (likely space grouping).');
