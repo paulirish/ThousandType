@@ -2,14 +2,12 @@
 
 This document tracks planned improvements, roadmap phases, and known bugs.
 
-## Phase 1: Core Engine & Test Harness (Current)
+## Phase 1: Core Engine & Test Harness (Completed)
 - [x] Implement GSUB/GPOS compiling in pure JS (`digitgrouper.js`).
 - [x] Implement browser-based test harness for dynamic patching and E2E verification.
 - [x] Resolve CFF font serialization performance bottle-necks via `_rawCharstring` caching (down from ~9s to ~80ms).
 - [x] Fix script-specific `calt` GSUB resolution bug across multiple language scripts.
 - [x] Add E2E fast-fail Playwright tests on browser console errors.
-
-## Phase 2: Core Engine Robustness & Metrics Fixes
 - [x] **TrueType Binary Patching (Metrics & Performance Fix)**:
   - Avoid full CFF serialization (`font.toArrayBuffer()`) inside `opentype.js` which discards TTF hinting tables (`fpgm`, `prep`, `cvt `, `gasp`), causing the vertical height discrepancy bug.
   - Build a lightweight TTF binary patcher in JS to manually append new empty separator glyphs (`thsp.capture3`, `thsp.sep3`) to `glyf`/`loca` tables, update `hmtx`/`maxp`/`post`, and inject the compiled GSUB table directly into the original TTF buffer.
@@ -21,12 +19,16 @@ This document tracks planned improvements, roadmap phases, and known bugs.
   - Consolidate all non-E2E tests (`test_tdd.js`, `tests/run_tests.js`, `tests/metrics.test.js`, `tests/patch-failures.test.js`) into `tests/unit/` using the native Node.js test runner (`node --test`).
   - Consolidate Playwright E2E tests under `tests/e2e/`, moving specs (`font-features.spec.js`, `new-york.spec.js`, `sf-pro.spec.js`) and sharing standard page console/error handlers to avoid duplicated setup.
   - Simplify package.json scripts to have clean `pnpm test` and `pnpm test:e2e` separation.
+
+## Phase 2: Roboto Family Patching & Spacing Diagnostics (Current)
 - [ ] **Fix Roboto Fonts Grouping/Size Bug**:
   - Investigate why Roboto family fonts (`Roboto-Black.ttf` through `Roboto-ThinItalic.ttf`) fail binary patching and shrink (falling back to CFF path).
   - Write unit tests in `tests/unit/roboto.test.js` to reproduce.
   - Implement a fix in `digitgrouper.js` to support these fonts in `patchTTFBinary`.
 - [ ] **Improve Test Harness for Spacing/Kerning Checks**:
   - Refactor `test-harness.html` bulk test mode to stack Original and Patched text vertically (aligned character-by-character) instead of side-by-side.
+
+## Phase 3: Core Engine Robustness (Roadmap)
 - [ ] **Monospace / Terminal Grouping Support (Pinching)**:
   - Implement horizontal "pinching" of digits for monospaced fonts to preserve the rigid grid.
   - Create left- and right-shifted alternate glyphs dynamically in JS by translating outline vectors (`x` coordinates) while keeping `advanceWidth` unchanged.
@@ -34,7 +36,7 @@ This document tracks planned improvements, roadmap phases, and known bugs.
 - [ ] **Expand Test Coverage**:
   - Add test cases for clashing feature options (e.g. both space and underscore on `calt`), WOFF2 decompression failure fallback, and GSUB v1.1 table merging.
 
-## Phase 3: Chrome Extension Integration
+## Phase 4: Chrome Extension Integration (Roadmap)
 - [ ] **Bundling**: Convert `digitgrouper.js` into a web-safe bundle compatible with Chrome Extensions (using esbuild/rollup).
 - [ ] **Request Interception**: Implement `chrome.declarativeNetRequest` background script to intercept and redirect font requests.
 - [ ] **Font Injection**:
