@@ -235,11 +235,14 @@
     }
 
     function buildDigitGroupingGSUBTable(font, glyphMap, originalGSUBLookupBlobs, options = {}) {
-        const digitGlyphs = ['zero', 'one', 'two', 'three', 'four', 'five', 'six', 'seven', 'eight', 'nine'];
+        const digitRegex = /^(zero|one|two|three|four|five|six|seven|eight|nine)(\.1)?(\.tnum)?(\.sc)?(\.soft)?$/i;
+        const digitGlyphs = Object.keys(glyphMap).filter(name => digitRegex.test(name));
         const digitGlyphIds = digitGlyphs.map(name => glyphMap[name]).filter(id => id !== undefined && id !== -1);
         if (digitGlyphIds.length === 0) {
              throw new Error("No digit glyphs found in font");
         }
+
+
 
         const featuresConfig = Object.assign({
             space: 'dgsp',
@@ -343,19 +346,22 @@
             addLookupsToFeature(featuresConfig.underscore, [l1Index, l2UnderIndex, l3Index]);
         }
 
-        const activeFeatureRecords = [];
+        const newlyCreatedFeatures = [];
         for (const [tag, lookupIndices] of Object.entries(featureLookupsMap)) {
-            let record = features.find(f => f.tag === tag);
-            if (!record) {
-                record = { tag: tag, feature: { featureParams: 0, lookupListIndexes: [] } };
+            const matchingRecords = features.filter(f => f.tag === tag);
+            if (matchingRecords.length === 0) {
+                const record = { tag: tag, feature: { featureParams: 0, lookupListIndexes: [] } };
                 features.push(record);
+                matchingRecords.push(record);
+                newlyCreatedFeatures.push(record);
             }
-            lookupIndices.forEach(idx => {
-                if (!record.feature.lookupListIndexes.includes(idx)) {
-                    record.feature.lookupListIndexes.push(idx);
-                }
+            matchingRecords.forEach(record => {
+                lookupIndices.forEach(idx => {
+                    if (!record.feature.lookupListIndexes.includes(idx)) {
+                        record.feature.lookupListIndexes.push(idx);
+                    }
+                });
             });
-            activeFeatureRecords.push(record);
         }
 
         function addFeatureToAllScripts(scriptsList, featureIdx) {
@@ -366,16 +372,16 @@
                     }
                 }
                 if (s.script.langSysRecords) {
-                     s.script.langSysRecords.forEach(ls => {
+                      s.script.langSysRecords.forEach(ls => {
                         if (!ls.langSys.featureIndexes.includes(featureIdx)) {
                             ls.langSys.featureIndexes.push(featureIdx);
                         }
-                     });
+                      });
                 }
             });
         }
 
-        activeFeatureRecords.forEach(record => {
+        newlyCreatedFeatures.forEach(record => {
              addFeatureToAllScripts(scripts, features.indexOf(record));
         });
 
