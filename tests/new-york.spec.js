@@ -24,7 +24,7 @@ test('New York font loads and works with patch', async ({ page }) => {
   
   // We can also check if the canvas test passed if it loaded
   const canvasLog = page.locator('#canvas-log');
-  await expect(canvasLog).not.toBeEmpty();
+  await expect(canvasLog).toContainText('PASSED: Larger gaps detected at grouping positions!');
 });
 
 test('New York font loads and works WITHOUT patch', async ({ page }) => {
