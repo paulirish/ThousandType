@@ -1,0 +1,31 @@
+# ThousandType Project Plan
+
+This document tracks planned improvements, roadmap phases, and known bugs.
+
+## Phase 1: Core Engine & Test Harness (Current)
+- [x] Implement GSUB/GPOS compiling in pure JS (`digitgrouper.js`).
+- [x] Implement browser-based test harness for dynamic patching and E2E verification.
+- [x] Resolve CFF font serialization performance bottle-necks via `_rawCharstring` caching (down from ~9s to ~80ms).
+- [x] Fix script-specific `calt` GSUB resolution bug across multiple language scripts.
+- [x] Add E2E fast-fail Playwright tests on browser console errors.
+
+## Phase 2: Core Engine Robustness & Metrics Fixes
+- [ ] **TrueType Binary Patching (Metrics & Performance Fix)**:
+  - Avoid full CFF serialization (`font.toArrayBuffer()`) inside `opentype.js` which discards TTF hinting tables (`fpgm`, `prep`, `cvt `, `gasp`), causing the vertical height discrepancy bug.
+  - Build a lightweight TTF binary patcher in JS to manually append new empty separator glyphs (`thsp.capture3`, `thsp.sep3`) to `glyf`/`loca` tables, update `hmtx`/`maxp`/`post`, and inject the compiled GSUB table directly into the original TTF buffer.
+  - This preserves the original TTF format, keeps 100% of hinting intact, and reduces patch execution time to <50ms.
+- [ ] **Hexadecimal Support**: Add GSUB/GPOS rules to group hex values (every 4 digits, after `0x`).
+- [ ] **Decimal Support**: Add rules for decimal components (grouping left-to-right).
+- [ ] **Monospace / Terminal Grouping Support (Pinching)**:
+  - Implement horizontal "pinching" of digits for monospaced fonts to preserve the rigid grid.
+  - Create left- and right-shifted alternate glyphs dynamically in JS by translating outline vectors (`x` coordinates) while keeping `advanceWidth` unchanged.
+  - Implement GSUB lookups to swap standard digits with these pre-shifted alternates at grouping intervals.
+
+## Phase 3: Chrome Extension Integration
+- [ ] **Bundling**: Convert `digitgrouper.js` into a web-safe bundle compatible with Chrome Extensions (using esbuild/rollup).
+- [ ] **Request Interception**: Implement `chrome.declarativeNetRequest` background script to intercept and redirect font requests.
+- [ ] **Font Injection**:
+  - Fetch intercepted font buffer.
+  - Run `DigitGrouper.patchFontAsync()` in a Web Worker (for non-blocking UI).
+  - Inject the patched font via CSS `@font-face` blob overrides.
+- [ ] **Caching**: Implement `IndexedDB` cache to store patched font buffers to avoid re-patching on page reload.
