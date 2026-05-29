@@ -23,6 +23,12 @@ This document tracks planned improvements, roadmap phases, and known bugs.
 - [ ] **GSUB Writer Refactoring (Code Quality)**:
   - Refactor the binary writers in `digitgrouper.js` (like `writeGSUBLookupType2`, `writeGSUBLookupType4`, etc.) to use a shared `writeOffsetList` and `writeSingleOffset` helper.
   - This removes duplicate offset-writing logic and makes the compiler declarative and less prone to offset bugs.
+- [ ] **Test Suite Consolidation (Code Quality)**:
+  - Consolidate all non-E2E tests (`test_tdd.js`, `tests/run_tests.js`, `tests/metrics.test.js`, `tests/patch-failures.test.js`) into `tests/unit/` using the native Node.js test runner (`node --test`).
+  - Consolidate Playwright E2E tests under `tests/e2e/`, moving specs (`font-features.spec.js`, `new-york.spec.js`, `sf-pro.spec.js`) and sharing standard page console/error handlers to avoid duplicated setup.
+  - Simplify package.json scripts to have clean `pnpm test` and `pnpm test:e2e` separation.
+- [ ] **Expand Test Coverage**:
+  - Add test cases for clashing feature options (e.g. both space and underscore on `calt`), WOFF2 decompression failure fallback, and GSUB v1.1 table merging.
 
 ## Phase 3: Chrome Extension Integration
 - [ ] **Bundling**: Convert `digitgrouper.js` into a web-safe bundle compatible with Chrome Extensions (using esbuild/rollup).
