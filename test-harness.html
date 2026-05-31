@@ -141,10 +141,12 @@
   .bulk-row .original-text {
     font-size: 24px;
     justify-self: start;
+    outline: 1px solid;
   }
   .bulk-row .patched-text {
     font-size: 24px;
     justify-self: start;
+    outline: 1px solid green;
   }
   .bulk-row .width-diff {
     font-weight: bold;
@@ -156,6 +158,11 @@
     grid-template-columns: 50px 1fr;
     row-gap: 6px;
     align-items: center;
+  }
+  .comparison-grid:hover {
+    display: grid;
+    grid-auto-flow: column;
+    grid-template: 1fr / 1fr;
   }
   .comparison-label {
     font-family: sans-serif;
