@@ -176,6 +176,43 @@
      * @param {ArrayBuffer} arrayBuffer - The input font buffer.
      * @returns {ArrayBuffer} - The patched font buffer.
      */
+    function isFontMonospaced(font) {
+        const chars = ['i', 'I', 'l', 'W'];
+        const widths = [];
+        for (const char of chars) {
+            try {
+                const glyph = font.charToGlyph(char);
+                if (glyph && glyph.index !== 0) {
+                    widths.push(glyph.advanceWidth);
+                }
+            } catch (e) {
+                // ignore
+            }
+        }
+        if (widths.length === 0) {
+            return false;
+        }
+        const firstWidth = widths[0];
+        return widths.every(w => w === firstWidth);
+    }
+
+    function calculateGapSize(font) {
+        let zeroWidth = 300;
+        try {
+            const zeroGlyph = font.charToGlyph('0');
+            if (zeroGlyph && zeroGlyph.index !== 0) {
+                zeroWidth = zeroGlyph.advanceWidth;
+            }
+        } catch (e) {
+            // ignore
+        }
+        if (isFontMonospaced(font)) {
+            return Math.round(zeroWidth / 3);
+        } else {
+            return Math.round(zeroWidth / 4);
+        }
+    }
+
     function ensureCffGlyphNames(font) {
         if ((!font.glyphNames.names || font.glyphNames.names.length === 0) && font.cffEncoding) {
             font.glyphNames.names = font.cffEncoding.charset.slice();
@@ -425,7 +462,7 @@
         return fontBuffer;
     }
 
-    function patchTTFBinary(arrayBuffer, font, gsubData) {
+    function patchTTFBinary(arrayBuffer, font, gsubData, gapSize = 300) {
         const view = new DataView(arrayBuffer);
         if (view.byteLength < 12) return null;
         const signature = view.getUint32(0);
@@ -502,13 +539,13 @@
         newHmtxView.setUint16(numGlyphs * 4, 0);
         newHmtxView.setInt16(numGlyphs * 4 + 2, 0);
 
-        // Glyph 2 (thsp.sep3): width 300, lsb 0
-        newHmtxView.setUint16((numGlyphs + 1) * 4, 300);
+        // Glyph 2 (thsp.sep3): width gapSize, lsb 0
+        newHmtxView.setUint16((numGlyphs + 1) * 4, gapSize);
         newHmtxView.setInt16((numGlyphs + 1) * 4 + 2, 0);
 
         // Glyph 3 (thsp.sep3_underscore): width of '_', lsb of '_'
         const underscoreIndex = font.charToGlyphIndex('_');
-        let underscoreWidth = 300;
+        let underscoreWidth = gapSize;
         let underscoreLsb = 0;
         if (underscoreIndex !== 0 && underscoreIndex < numGlyphs) {
             underscoreWidth = newHmtxView.getUint16(underscoreIndex * 4);
@@ -741,8 +778,9 @@
         const gsubBuffer = getTableData(arrayBuffer, 'GSUB');
         const originalGSUBLookupBlobs = getLookupBlobs(gsubBuffer);
 
+        const gapSize = calculateGapSize(font);
         ensureCffGlyphNames(font);
-        addNewGlyphs(font);
+        addNewGlyphs(font, gapSize);
 
         const glyphMap = {};
         for (let i = 0; i < font.glyphs.length; i++) {
@@ -770,7 +808,7 @@
 
         // Try binary patching first (only for TrueType)
         console.log('Attempting patchTTFBinary...');
-        const binaryPatched = patchTTFBinary(arrayBuffer, font, gsubData);
+        const binaryPatched = patchTTFBinary(arrayBuffer, font, gsubData, gapSize);
         if (binaryPatched) {
             console.log('patchTTFBinary SUCCESS');
             return binaryPatched;
@@ -1450,7 +1488,8 @@
     return {
         patchFont: patchFont,
         patchFontAsync: patchFontAsync,
-        writeGSUB: writeGSUB
+        writeGSUB: writeGSUB,
+        isFontMonospaced: isFontMonospaced
     };
 
 }));
