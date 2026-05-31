@@ -285,13 +285,14 @@
                     }
                 } catch (e) {}
                 const visualGapSize = Math.round(zeroWidth / 3);
-                const scaleX = visualGapSize / underscoreGlyph.advanceWidth;
+                const scaleX = 2 * (visualGapSize / underscoreGlyph.advanceWidth);
+                const dx = -Math.round(visualGapSize / 2);
                 const scaledPath = clonePath(underscoreGlyph.path);
                 if (scaledPath.commands) {
                     scaledPath.commands.forEach(cmd => {
-                        if (cmd.x !== undefined) cmd.x *= scaleX;
-                        if (cmd.x1 !== undefined) cmd.x1 *= scaleX;
-                        if (cmd.x2 !== undefined) cmd.x2 *= scaleX;
+                        if (cmd.x !== undefined) cmd.x = cmd.x * scaleX + dx;
+                        if (cmd.x1 !== undefined) cmd.x1 = cmd.x1 * scaleX + dx;
+                        if (cmd.x2 !== undefined) cmd.x2 = cmd.x2 * scaleX + dx;
                     });
                 }
                 path = scaledPath;
@@ -1111,9 +1112,11 @@
         const isMonospacedAndNotTerminal = isFontMonospaced(font) && !options.terminal;
         let origUnderscoreWidth = 0;
         let scaleX = 1.0;
+        let dx = 0;
         if (isMonospacedAndNotTerminal && underscoreIndex !== 0 && underscoreIndex < numGlyphs) {
             origUnderscoreWidth = newHmtxView.getUint16(underscoreIndex * 4);
-            scaleX = origUnderscoreWidth > 0 ? (visualGapSize / origUnderscoreWidth) : 1.0;
+            scaleX = origUnderscoreWidth > 0 ? (visualGapSize / origUnderscoreWidth) * 2 : 1.0;
+            dx = -Math.round(visualGapSize / 2);
         }
 
         let finalUnderscoreSize;
@@ -1151,9 +1154,9 @@
         const newGlyfView = new DataView(newGlyfData.buffer, newGlyfData.byteOffset, newGlyfData.byteLength);
         if (isMonospacedAndNotTerminal) {
             const origHeader = getGlyphHeader(underscoreIndex) || {xMin: 0, yMin: 0, xMax: 0, yMax: 0};
-            const xMin = Math.round(origHeader.xMin * scaleX);
+            const xMin = Math.round(origHeader.xMin * scaleX) + dx;
             const yMin = origHeader.yMin;
-            const xMax = Math.round(origHeader.xMax * scaleX);
+            const xMax = Math.round(origHeader.xMax * scaleX) + dx;
             const yMax = origHeader.yMax;
 
             const offset = glyfData.length;
@@ -1164,7 +1167,7 @@
             newGlyfView.setInt16(offset + 8, yMax);
             newGlyfView.setUint16(offset + 10, 0x0043); // flags
             newGlyfView.setUint16(offset + 12, underscoreIndex);
-            newGlyfView.setInt16(offset + 14, 0); // argument1
+            newGlyfView.setInt16(offset + 14, dx); // argument1
             newGlyfView.setInt16(offset + 16, 0); // argument2
             newGlyfView.setInt16(offset + 18, Math.round(scaleX * 16384)); // scaleX
             newGlyfView.setInt16(offset + 20, 0x4000); // scaleY

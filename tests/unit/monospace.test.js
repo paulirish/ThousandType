@@ -67,10 +67,15 @@ test('isFontMonospaced auto-detection and dynamic gap sizing', () => {
   assert.strictEqual(droidSep3Underscore.components.length, 1, 'patched sep3_underscore should have 1 component');
   assert.strictEqual(droidSep3Underscore.components[0].glyphIndex, origUnderscoreIndex, 'component glyphIndex should match original underscore');
   const droidVisualGapSize = Math.round(droidZeroWidth / 3);
-  const expectedDroidScale = droidVisualGapSize / droidFont.charToGlyph('_').advanceWidth;
+  const expectedDroidScale = 2 * (droidVisualGapSize / droidFont.charToGlyph('_').advanceWidth);
   assert.ok(
     Math.abs(droidSep3Underscore.components[0].xScale - expectedDroidScale) < (1 / 16384),
     `xScale (${droidSep3Underscore.components[0].xScale}) should be close to expectedScale (${expectedDroidScale})`
+  );
+  assert.strictEqual(
+    droidSep3Underscore.components[0].dx,
+    -Math.round(droidVisualGapSize / 2),
+    `dx (${droidSep3Underscore.components[0].dx}) should be equal to -Math.round(droidVisualGapSize / 2)`
   );
 
   assert.ok(patchedDroidFont.tables.gpos, 'GPOS table should exist in patched DroidSansMono');
@@ -98,13 +103,27 @@ test('isFontMonospaced auto-detection and dynamic gap sizing', () => {
   // Assert scaled underscore separator (CFF/OTF path)
   const origSfUnderscore = sfMonoFont.charToGlyph('_');
   const sfMonoVisualGapSize = Math.round(sfMonoZeroWidth / 3);
-  const expectedSfScale = sfMonoVisualGapSize / origSfUnderscore.advanceWidth;
-  const origBBoxWidth = getBBoxWidth(origSfUnderscore);
-  const patchedBBoxWidth = getBBoxWidth(sfMonoSep3Underscore);
-  const expectedBBoxWidth = origBBoxWidth * expectedSfScale;
+  const expectedSfScale = 2 * (sfMonoVisualGapSize / origSfUnderscore.advanceWidth);
+  const dx = -Math.round(sfMonoVisualGapSize / 2);
+
+  const origBBox = origSfUnderscore.getBoundingBox();
+  const origX1 = origBBox.x1 !== undefined ? origBBox.x1 : origBBox.xMin;
+  const origX2 = origBBox.x2 !== undefined ? origBBox.x2 : origBBox.xMax;
+
+  const expectedXMin = origX1 * expectedSfScale + dx;
+  const expectedXMax = origX2 * expectedSfScale + dx;
+
+  const patchedBBox = sfMonoSep3Underscore.getBoundingBox();
+  const patchedXMin = patchedBBox.x1 !== undefined ? patchedBBox.x1 : patchedBBox.xMin;
+  const patchedXMax = patchedBBox.x2 !== undefined ? patchedBBox.x2 : patchedBBox.xMax;
+
   assert.ok(
-    Math.abs(patchedBBoxWidth - expectedBBoxWidth) <= 2,
-    `BBox width (${patchedBBoxWidth}) should be close to expected (${expectedBBoxWidth})`
+    Math.abs(patchedXMin - expectedXMin) <= 2,
+    `xMin (${patchedXMin}) should be close to expected (${expectedXMin})`
+  );
+  assert.ok(
+    Math.abs(patchedXMax - expectedXMax) <= 2,
+    `xMax (${patchedXMax}) should be close to expected (${expectedXMax})`
   );
 
   assert.ok(patchedSfMonoFont.tables.gpos, 'GPOS table should exist in patched SF-Mono-Regular');
