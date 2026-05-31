@@ -48,17 +48,17 @@ This document tracks planned improvements, roadmap phases, and known bugs.
   - [ ] Eliminate prototype pollution of `opentype.Font.prototype.toTables`
   - [ ] Optimize `BinaryWriter` allocations with pre-allocated TypedArray buffer
   - [ ] Modernize to ES Modules (drop UMD wrapper)
-- [ ] **Implement Monospace Detection**:
-  - [ ] Add `isFontMonospaced` programmatic check (checking "iIlW" glyph widths) and integrate with layout engine fallback gap sizing
+- [x] **Implement Monospace Detection**:
+  - [x] Add `isFontMonospaced` programmatic check (checking "iIlW" glyph widths) and integrate with layout engine fallback gap sizing
 
 ## Phase 3: Core Engine Robustness & Monospace (Roadmap)
 - [ ] **Monospace / Terminal Grouping Support (Pinching)**:
   - Implement dynamic monospace detection by checking `iIlW` glyph widths.
   - Implement GPOS single positioning (xPlacement shifts) for browser-based monospace fonts to pinch digits without duplicating glyphs.
   - Implement GSUB-based terminal mode: duplicate glyphs, apply horizontal translation transform matrices to digit outline contours, and swap them via contextual lookups to preserve character cell constraints in terminal emulators.
-- [ ] **Advanced Capture Rules**:
-  - Port hex number capture (`0x` prefix) with grouping by 4 (e.g. `0x1234_5678`).
-  - Port decimal point capture with grouping by 5 (e.g. `3.14159_26535`) and handle range collision avoidance (`1..10`).
+- [] **Advanced Capture Rules**:
+  - SKIP THIS. ~Port hex number capture (`0x` prefix) with grouping by 4 (e.g. `0x1234_5678`).~
+  - SKIP THIS ~Port decimal point capture with grouping by 5 (e.g. `3.14159_26535`) and handle range collision avoidance (`1..10`).~
   - Port date avoidance (ignore 8-digit patterns matching `YYYYMMDD`).
 - [ ] **Expand Test Coverage**:
   - Add test cases for clashing feature options (e.g. both space and underscore on `calt`), WOFF2 decompression failure fallback, and GSUB v1.1 table merging.
