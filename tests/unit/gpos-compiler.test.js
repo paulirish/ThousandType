@@ -3,12 +3,12 @@ const path = require('node:path');
 const assert = require('node:assert');
 const test = require('node:test');
 const opentype = require('opentype.js');
-const DigitGrouper = require('../../digitgrouper.js');
+const Monospace = require('../../monospace.js');
 
 test('GPOS Compiler - SinglePos Format 1', () => {
     // We want to test writeGPOS which we will implement.
     // Similar to writeGSUB, we can implement writeGPOS for testing.
-    assert.strictEqual(typeof DigitGrouper.writeGPOS, 'function', 'writeGPOS should be exported for testing');
+    assert.strictEqual(typeof Monospace.writeGPOS, 'function', 'writeGPOS should be exported for testing');
     
     const glyphMap = {
         'zero': 10,
@@ -33,7 +33,7 @@ test('GPOS Compiler - SinglePos Format 1', () => {
         }]
     };
     
-    const gposBytes = DigitGrouper.writeGPOS(lookup, glyphMap);
+    const gposBytes = Monospace.writeGPOS(lookup, glyphMap);
     assert.ok(gposBytes, 'Should compile GPOS bytes');
     
     // We can try to parse it using a mock font structure if opentype.js allows it,
@@ -76,7 +76,7 @@ test('GPOS Compiler - SinglePos Format 2', () => {
         }]
     };
     
-    const gposBytes = DigitGrouper.writeGPOS(lookup, glyphMap);
+    const gposBytes = Monospace.writeGPOS(lookup, glyphMap);
     assert.ok(gposBytes, 'Should compile GPOS bytes');
     
     const view = new DataView(gposBytes.buffer, gposBytes.byteOffset, gposBytes.byteLength);
@@ -110,7 +110,7 @@ test('GPOS Compiler - Chaining Contextual Format 3', () => {
         }]
     };
     
-    const gposBytes = DigitGrouper.writeGPOS(lookup, glyphMap);
+    const gposBytes = Monospace.writeGPOS(lookup, glyphMap);
     assert.ok(gposBytes, 'Should compile GPOS bytes');
     
     const view = new DataView(gposBytes.buffer, gposBytes.byteOffset, gposBytes.byteLength);
