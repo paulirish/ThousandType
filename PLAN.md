@@ -34,10 +34,23 @@ This document tracks planned improvements, roadmap phases, and known bugs.
   - Pre-populate all font names in the bulk results grid first so progress is visible.
 - [x] **Fix Bulk Test Width Diff Bug**:
   - Resolve issue where width diff was always showing as 0px in the new two-column grid layout due to CSS grid item stretching.
-- [ ] **Code Simplification of `digitgrouper.js`**:
-  - Run Code Simplifier subagents to identify reuse, quality, and efficiency improvements.
-  - Review the synthesized proposal.
-  - Implement approved simplifications and verify with tests.
+- [x] **Code Simplification of `digitgrouper.js`**:
+  - [x] Run Code Simplifier subagents to identify reuse, quality, and efficiency improvements.
+  - [x] Review the synthesized proposal.
+- [ ] **Implement Test Coverage Upgrades**:
+  - [ ] Add `tests/unit/cff-patcher.test.js` (Verify structural changes in CFF/OTF fonts)
+  - [ ] Add `tests/unit/error-handling.test.js` (Sync WOFF2 throw, invalid tag lengths, no-digit fonts)
+  - [ ] Add `tests/unit/custom-options.test.js` (Verify disabling space/underscore grouping)
+  - [ ] Add `tests/unit/gsub-fallback.test.js` (Verify GSUB merge failure fallback path)
+  - [ ] Update `test-harness.html` to support options via query parameters
+  - [ ] Add `tests/e2e/custom-features.spec.js` (Verify custom options in E2E harness)
+- [ ] **Implement Grizz Refactor Plan**:
+  - [ ] Eliminate prototype pollution of `opentype.Font.prototype.toTables`
+  - [ ] Optimize `BinaryWriter` allocations with pre-allocated TypedArray buffer
+  - [ ] Modernize to ES Modules (drop UMD wrapper)
+- [ ] **Implement Monospace Detection**:
+  - [ ] Add `isFontMonospaced` programmatic check and integrate with layout engine fallback gap sizing
+
 
 ## Phase 3: Core Engine Robustness (Roadmap)
 - [ ] **Monospace / Terminal Grouping Support (Pinching)**:
