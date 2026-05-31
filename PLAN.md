@@ -34,6 +34,10 @@ This document tracks planned improvements, roadmap phases, and known bugs.
   - Pre-populate all font names in the bulk results grid first so progress is visible.
 - [x] **Fix Bulk Test Width Diff Bug**:
   - Resolve issue where width diff was always showing as 0px in the new two-column grid layout due to CSS grid item stretching.
+- [ ] **Code Simplification of `digitgrouper.js`**:
+  - Run Code Simplifier subagents to identify reuse, quality, and efficiency improvements.
+  - Review the synthesized proposal.
+  - Implement approved simplifications and verify with tests.
 
 ## Phase 3: Core Engine Robustness (Roadmap)
 - [ ] **Monospace / Terminal Grouping Support (Pinching)**:
