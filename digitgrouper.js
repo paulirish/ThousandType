@@ -635,13 +635,15 @@
 
         // Assemble
         const tags = [];
+        let hasGsub = false;
         for (let i = 0; i < originalTables.length; i++) {
             const tag = originalTables[i].tag;
-            if (tag !== 'GSUB') {
-                tags.push(tag);
+            tags.push(tag);
+            if (tag === 'GSUB') {
+                hasGsub = true;
             }
         }
-        if (!tableMap['GSUB']) {
+        if (!hasGsub) {
             tags.push('GSUB');
         }
         tags.sort();
@@ -864,17 +866,20 @@
     }
 
     function readTag(view, offset) {
-        let tag = '';
-        for (let i = 0; i < 4; i++) {
-            tag += String.fromCharCode(view.getUint8(offset + i));
-        }
-        return tag;
+        return String.fromCharCode(
+            view.getUint8(offset),
+            view.getUint8(offset + 1),
+            view.getUint8(offset + 2),
+            view.getUint8(offset + 3)
+        );
     }
 
     function writeTag(view, offset, tag) {
-        for (let i = 0; i < 4; i++) {
-            view.setUint8(offset + i, tag.charCodeAt(i));
-        }
+        const tagVal = (tag.charCodeAt(0) << 24) |
+                       (tag.charCodeAt(1) << 16) |
+                       (tag.charCodeAt(2) << 8) |
+                       tag.charCodeAt(3);
+        view.setUint32(offset, tagVal);
     }
 
     function getTableData(buffer, tag) {
@@ -954,6 +959,11 @@
                 this.addByte(bytes[i]);
             }
         }
+        addTag(tag) {
+            for (let i = 0; i < 4; i++) {
+                this.addByte(tag.charCodeAt(i));
+            }
+        }
         getData() { return new Uint8Array(this.data); }
         getPointer() { return this.data.length; }
     }
@@ -996,7 +1006,7 @@
         writer.addUShort(scripts.length);
         const writeScripts = [];
         scripts.forEach(s => {
-            for(let i=0; i<4; i++) writer.addByte(s.tag.charCodeAt(i));
+            writer.addTag(s.tag);
             writeScripts.push(writeSingleOffset(writer, start, (w) => writeScriptTable(w, s.script)));
         });
         writeScripts.forEach(fn => fn());
@@ -1016,7 +1026,7 @@
         
         const writeLangSysRecords = [];
         script.langSysRecords.forEach(ls => {
-             for(let i=0; i<4; i++) writer.addByte(ls.tag.charCodeAt(i));
+             writer.addTag(ls.tag);
              writeLangSysRecords.push(writeSingleOffset(writer, start, (w) => writeLangSys(w, ls.langSys)));
         });
 
@@ -1039,7 +1049,7 @@
         writer.addUShort(features.length);
         const writeFeatures = [];
         features.forEach(f => {
-            for(let i=0; i<4; i++) writer.addByte(f.tag.charCodeAt(i));
+            writer.addTag(f.tag);
             writeFeatures.push(writeSingleOffset(writer, start, (w) => writeFeatureTable(w, f.feature)));
         });
         writeFeatures.forEach(fn => fn());
