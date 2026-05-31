@@ -115,4 +115,39 @@ test('GPOS Compiler - Chaining Contextual Format 3', () => {
     
     const view = new DataView(gposBytes.buffer, gposBytes.byteOffset, gposBytes.byteLength);
     assert.strictEqual(view.getUint32(0), 0x00010000, 'Version should be 1.0');
+    
+    const lookupListOffset = view.getUint16(8);
+    const lookupOffset = lookupListOffset + view.getUint16(lookupListOffset + 2);
+    
+    const lookupType = view.getUint16(lookupOffset);
+    assert.strictEqual(lookupType, 8, 'LookupType should be 8');
+    
+    const subtableOffset = lookupOffset + view.getUint16(lookupOffset + 6); // lookupTable: lookupType(2), lookupFlag(2), subTableCount(2), subTableOffsets[0]
+    
+    let p = subtableOffset;
+    const posFormat = view.getUint16(p);
+    assert.strictEqual(posFormat, 3, 'PosFormat should be 3');
+    p += 2;
+    
+    const backtrackCount = view.getUint16(p);
+    assert.strictEqual(backtrackCount, 1, 'BacktrackGlyphCount should be 1');
+    p += 2;
+    
+    const backtrackOffset = view.getUint16(p);
+    assert.notStrictEqual(backtrackOffset, 1, 'Backtrack offset should not be 1 (bug: duplicate count)');
+    
+    const backtrackCoverageFormat = view.getUint16(subtableOffset + backtrackOffset);
+    assert.ok(backtrackCoverageFormat === 1 || backtrackCoverageFormat === 2, 'Backtrack coverage should be format 1 or 2');
+    
+    p += 2; // skip backtrack offset
+    
+    const inputCount = view.getUint16(p);
+    assert.strictEqual(inputCount, 2, 'InputGlyphCount should be 2');
+    p += 2;
+    
+    const inputOffset1 = view.getUint16(p);
+    assert.notStrictEqual(inputOffset1, 2, 'Input offset should not be 2 (bug: duplicate count)');
+    const inputCoverageFormat = view.getUint16(subtableOffset + inputOffset1);
+    assert.ok(inputCoverageFormat === 1 || inputCoverageFormat === 2, 'Input coverage should be format 1 or 2');
 });
+
