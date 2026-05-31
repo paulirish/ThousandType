@@ -1061,6 +1061,7 @@
 
         const view = new DataView(arrayBuffer);
         const signatureVal = (view.byteLength >= 4) ? view.getUint32(0) : 0;
+        let workingBuffer = arrayBuffer;
         let isWoff2 = (signatureVal === 0x774F4632);
 
         if (isWoff2) {
@@ -1215,11 +1216,6 @@
     }
 
     function buildGSUBLookupType8(rules, glyphMap) {
-        const invertedGlyphMap = {};
-        for (const [name, id] of Object.entries(glyphMap)) {
-            invertedGlyphMap[id] = name;
-        }
-
         const rulesArray = Array.isArray(rules) ? rules : [rules];
         const subtables = rulesArray.map(rule => {
             const backtrackCoverages = rule.backtrack.map(names => {
@@ -1238,15 +1234,19 @@
 
             const inputGlyphs = rule.coverage.map(name => glyphMap[name]).sort((a, b) => a - b);
 
-            const substitutes = inputGlyphs.map(inputId => {
-                const inputName = invertedGlyphMap[inputId];
-                if (!inputName) {
-                    throw new Error(`Glyph name missing or not found in glyphMap for ID ${inputId}`);
-                }
-                const outName = rule.substitutions[inputName];
+            const idSubstitutions = {};
+            for (const [inName, outName] of Object.entries(rule.substitutions)) {
+                const inId = glyphMap[inName];
                 const outId = glyphMap[outName];
+                if (inId !== undefined && outId !== undefined) {
+                    idSubstitutions[inId] = outId;
+                }
+            }
+
+            const substitutes = inputGlyphs.map(inputId => {
+                const outId = idSubstitutions[inputId];
                 if (outId === undefined) {
-                    throw new Error(`No substitution mapping for ${inputName}`);
+                    throw new Error(`No substitution mapping for glyph ID ${inputId}`);
                 }
                 return outId;
             });
