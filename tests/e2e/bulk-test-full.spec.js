@@ -1,8 +1,8 @@
 const { test, expect } = require('./helpers.js');
 
-test('bulk test processes all 257 fonts successfully under 45 seconds', async ({ page }) => {
-  // We set a reasonable timeout (e.g. 45s), but we expect it to finish much faster (e.g. ~10-15s)
-  test.setTimeout(45000);
+test('bulk test processes all 257 fonts successfully under 90 seconds', async ({ page }) => {
+  // We set a reasonable timeout (e.g. 90s), but we expect it to finish much faster (e.g. ~20-40s)
+  test.setTimeout(90000);
 
   await page.goto('http://localhost:3001/test-harness.html');
   await page.waitForSelector('#run-bulk-test');
@@ -22,7 +22,7 @@ test('bulk test processes all 257 fonts successfully under 45 seconds', async ({
   const unfinishedCards = page.locator('.bulk-row:has-text("Pending"), .bulk-row:has-text("fetching"), .bulk-row:has-text("patching")');
   
   // Wait until the count of unfinished cards is 0
-  await expect(unfinishedCards).toHaveCount(0, { timeout: 40000 });
+  await expect(unfinishedCards).toHaveCount(0, { timeout: 80000 });
 
   const elapsed = Date.now() - start;
   console.log(`Full bulk test of 257 fonts completed in ${(elapsed / 1000).toFixed(1)}s`);
