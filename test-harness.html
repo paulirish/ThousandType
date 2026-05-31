@@ -258,7 +258,16 @@ async function init() {
                 return;
             }
             try {
-                finalBuffer = window.DigitGrouper.patchFont(buffer.slice(0));
+                const featuresParam = urlParams.get('features');
+                const patchOptions = {};
+                if (featuresParam) {
+                    patchOptions.features = {};
+                    featuresParam.split(',').forEach(pair => {
+                        const [key, val] = pair.split(':');
+                        patchOptions.features[key] = val === 'null' ? null : val;
+                    });
+                }
+                finalBuffer = window.DigitGrouper.patchFont(buffer.slice(0), patchOptions);
             } catch (patchError) {
                 console.warn(`Patch failed for ${fontUrl}:`, patchError);
                 finalBuffer = buffer;
@@ -343,7 +352,8 @@ async function runCanvasTest() {
     } else if (feature === 'none') {
         canvas.style.fontFeatureSettings = '"calt" 0, "dgsp" 0';
     } else {
-        canvas.style.fontFeatureSettings = `"${feature}" 1`;
+        const otherFeature = feature === 'calt' ? 'dgsp' : 'calt';
+        canvas.style.fontFeatureSettings = `"${feature}" 1, "${otherFeature}" 0`;
     }
 
     // Wait a frame to ensure style is applied to canvas element before drawing

@@ -42,8 +42,8 @@ This document tracks planned improvements, roadmap phases, and known bugs.
   - [x] Add `tests/unit/error-handling.test.js` (Sync WOFF2 throw, invalid tag lengths, no-digit fonts)
   - [x] Add `tests/unit/custom-options.test.js` (Verify disabling space/underscore grouping)
   - [x] Add `tests/unit/gsub-fallback.test.js` (Verify GSUB merge failure fallback path)
-  - [ ] Update `test-harness.html` to support options via query parameters
-  - [ ] Add `tests/e2e/custom-features.spec.js` (Verify custom options in E2E harness)
+  - [x] Update `test-harness.html` to support options via query parameters
+  - [x] Add `tests/e2e/custom-features.spec.js` (Verify custom options in E2E harness)
 - [ ] **Implement Grizz Refactor Plan**:
   - [ ] Eliminate prototype pollution of `opentype.Font.prototype.toTables`
   - [ ] Optimize `BinaryWriter` allocations with pre-allocated TypedArray buffer
