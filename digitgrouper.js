@@ -12,21 +12,22 @@
     }
 }(typeof self !== 'undefined' ? self : this, function (opentype) {
 
+    function calcChecksum(data) {
+        const bytes = data instanceof Uint8Array ? data : new Uint8Array(data);
+        let sum = 0;
+        const count = Math.floor((bytes.length + 3) / 4);
+        for (let i = 0; i < count; i += 1) {
+            sum += (bytes[i * 4] << 24) +
+                   (bytes[i * 4 + 1] << 16) +
+                   (bytes[i * 4 + 2] << 8) +
+                   (bytes[i * 4 + 3] || 0);
+        }
+        return sum >>> 0;
+    }
+
     if (opentype && opentype.Font && !opentype.Font.prototype._originalToTables) {
         opentype.Font.prototype._originalToTables = opentype.Font.prototype.toTables;
         opentype.Font.prototype.toTables = function() {
-            function computeCheckSum(bytes) {
-                let sum = 0;
-                const count = Math.floor((bytes.length + 3) / 4);
-                for (let i = 0; i < count; i += 1) {
-                    sum += (bytes[i * 4] << 24) +
-                           (bytes[i * 4 + 1] << 16) +
-                           (bytes[i * 4 + 2] << 8) +
-                           (bytes[i * 4 + 3] || 0);
-                }
-                return sum & 0xFFFFFFFF;
-            }
-
             // Fix OS/2 usMaxContext
             if (this.tables && this.tables.os2) {
                 if (this.tables.os2.usMaxContent !== undefined) {
@@ -115,7 +116,7 @@
                                         if (t.tableName === 'head') {
                                             t.checkSumAdjustment = 0;
                                         }
-                                        tableRecord.checkSum = computeCheckSum(t.encode());
+                                        tableRecord.checkSum = calcChecksum(t.encode());
                                     }
 
                                     newTableFields.push({name: t.tableName + ' table', type: 'RECORD', value: t});
@@ -138,7 +139,7 @@
                                 if (headField) {
                                     const headTable = headField.value;
                                     const bytes = sfntTable.encode();
-                                    const checkSum = computeCheckSum(bytes);
+                                    const checkSum = calcChecksum(bytes);
                                     headTable.checkSumAdjustment = 0xB1B0AFBA - checkSum;
                                 }
                             }
@@ -162,7 +163,6 @@
     const GLYPH_SEP = 'thsp.sep3';
     const GLYPH_SEP_UNDERSCORE = 'thsp.sep3_underscore';
     const FEATURE_CALT = 'calt';
-    const FEATURE_DGUN = 'dgun';
 
     /**
      * Patches the font to add digit grouping GPOS rules.
@@ -246,7 +246,7 @@
 
         const featuresConfig = Object.assign({
             space: 'dgsp',
-            underscore: 'calt'
+            underscore: FEATURE_CALT
         }, options.features);
 
         let scripts = [];
@@ -272,13 +272,13 @@
             }];
         }
 
-        const l1Substitutions = {};
+        const sharedSubstitutions = {};
         digitGlyphs.forEach(name => {
-             l1Substitutions[name] = [name, GLYPH_CAPTURE];
+             sharedSubstitutions[name] = [name, GLYPH_CAPTURE];
         });
-        const lookup1 = buildGSUBLookup(2, { substitutions: l1Substitutions }, glyphMap, font);
+        const lookup1 = buildGSUBLookup(2, { substitutions: sharedSubstitutions }, glyphMap);
 
-        const lookup2Rule = {
+        const makeLookup2Rule = (targetSep) => ({
             backtrack: [],
             lookahead: [
                 digitGlyphs,
@@ -289,32 +289,13 @@
             ],
             coverage: [GLYPH_CAPTURE],
             substitutions: {
-                [GLYPH_CAPTURE]: GLYPH_SEP
+                [GLYPH_CAPTURE]: targetSep
             }
-        };
-        const lookup2 = buildGSUBLookup(8, lookup2Rule, glyphMap, font);
-
-        const lookup2UnderscoreRule = {
-            backtrack: [],
-            lookahead: [
-                digitGlyphs,
-                [GLYPH_CAPTURE],
-                digitGlyphs,
-                [GLYPH_CAPTURE],
-                digitGlyphs
-            ],
-            coverage: [GLYPH_CAPTURE],
-            substitutions: {
-                [GLYPH_CAPTURE]: GLYPH_SEP_UNDERSCORE
-            }
-        };
-        const lookup2_underscore = buildGSUBLookup(8, lookup2UnderscoreRule, glyphMap, font);
-
-        const l3Substitutions = {};
-        digitGlyphs.forEach(name => {
-             l3Substitutions[name] = [name, GLYPH_CAPTURE];
         });
-        const lookup3 = buildGSUBLookup(4, { substitutions: l3Substitutions }, glyphMap, font);
+        const lookup2 = buildGSUBLookup(8, makeLookup2Rule(GLYPH_SEP), glyphMap);
+        const lookup2_underscore = buildGSUBLookup(8, makeLookup2Rule(GLYPH_SEP_UNDERSCORE), glyphMap);
+
+        const lookup3 = buildGSUBLookup(4, { substitutions: sharedSubstitutions }, glyphMap);
 
         const l1Index = lookups.length;
         lookups.push(lookup1);
@@ -616,7 +597,7 @@
             }
 
             const newNumberOfGlyphs = numberOfGlyphs + 3;
-            const newNames = ['thsp.capture3', 'thsp.sep3', 'thsp.sep3_underscore'];
+            const newNames = [GLYPH_CAPTURE, GLYPH_SEP, GLYPH_SEP_UNDERSCORE];
             const nextCustomIndex = 258 + names.length;
             const newGlyphNameIndex = [...glyphNameIndex, nextCustomIndex, nextCustomIndex + 1, nextCustomIndex + 2];
             const finalNames = [...names, ...newNames];
@@ -878,11 +859,15 @@
     function getTableData(buffer, tag) {
         const view = new DataView(buffer);
         if (view.byteLength < 12) return null;
+        const tagVal = (tag.charCodeAt(0) << 24) |
+                       (tag.charCodeAt(1) << 16) |
+                       (tag.charCodeAt(2) << 8) |
+                       tag.charCodeAt(3);
         const numTables = view.getUint16(4);
         for (let i = 0; i < numTables; i++) {
             const offset = 12 + i * 16;
-            const tableTag = String.fromCharCode(view.getUint8(offset), view.getUint8(offset + 1), view.getUint8(offset + 2), view.getUint8(offset + 3));
-            if (tableTag === tag) {
+            const tableVal = view.getUint32(offset);
+            if (tableVal === tagVal) {
                 const tableOffset = view.getUint32(offset + 8);
                 const tableLength = view.getUint32(offset + 12);
                 return new Uint8Array(buffer, tableOffset, tableLength);
@@ -932,35 +917,14 @@
         return originalLookupBlobs;
     }
 
-    function calcChecksum(data) {
-        let sum = 0;
-        const nlongs = Math.floor(data.length / 4);
-        const view = new DataView(data.buffer, data.byteOffset, data.length);
 
-        for (let i = 0; i < nlongs; i++) {
-            sum = (sum + view.getUint32(i * 4)) >>> 0;
-        }
-
-        const left = data.length % 4;
-        if (left > 0) {
-            let val = 0;
-            for (let i = 0; i < left; i++) {
-                 val = (val << 8) | data[nlongs*4 + i];
-            }
-            val = (val << (8 * (4 - left)));
-            sum = (sum + val) >>> 0;
-        }
-
-        return sum;
-    }
 
     class BinaryWriter {
         constructor() {
             this.data = [];
-            this.offset = 0;
         }
 
-        addByte(v) { this.data.push(v & 0xFF); this.offset++; }
+        addByte(v) { this.data.push(v & 0xFF); }
         addUShort(v) { this.addByte(v >> 8); this.addByte(v); }
         addShort(v) { this.addUShort(v); }
         addULong(v) { this.addUShort(v >> 16); this.addUShort(v); }
@@ -970,7 +934,7 @@
             }
         }
         getData() { return new Uint8Array(this.data); }
-        getPointer() { return this.offset; }
+        getPointer() { return this.data.length; }
     }
 
 
@@ -1253,7 +1217,12 @@
         };
     }
 
-    function buildGSUBLookupType8(rules, glyphMap, font) {
+    function buildGSUBLookupType8(rules, glyphMap) {
+        const invertedGlyphMap = {};
+        for (const [name, id] of Object.entries(glyphMap)) {
+            invertedGlyphMap[id] = name;
+        }
+
         const rulesArray = Array.isArray(rules) ? rules : [rules];
         const subtables = rulesArray.map(rule => {
             const backtrackCoverages = rule.backtrack.map(names => {
@@ -1273,16 +1242,9 @@
             const inputGlyphs = rule.coverage.map(name => glyphMap[name]).sort((a, b) => a - b);
 
             const substitutes = inputGlyphs.map(inputId => {
-                if (!font) {
-                    throw new Error("Font object is required for Type 8 GSUB lookup");
-                }
-                const glyph = font.glyphs.get(inputId);
-                if (!glyph) {
-                    throw new Error(`Glyph not found for ID ${inputId}`);
-                }
-                const inputName = glyph.name;
+                const inputName = invertedGlyphMap[inputId];
                 if (!inputName) {
-                    throw new Error(`Glyph name missing for ID ${inputId}`);
+                    throw new Error(`Glyph name missing or not found in glyphMap for ID ${inputId}`);
                 }
                 const outName = rule.substitutions[inputName];
                 const outId = glyphMap[outName];
@@ -1318,12 +1280,12 @@
         8: buildGSUBLookupType8
     };
 
-    function buildGSUBLookup(lookupType, rules, glyphMap, font) {
+    function buildGSUBLookup(lookupType, rules, glyphMap) {
         const builder = GSUB_AST_BUILDERS[lookupType];
         if (!builder) {
             throw new Error("Lookup type " + lookupType + " not implemented yet");
         }
-        return builder(rules, glyphMap, font);
+        return builder(rules, glyphMap);
     }
 
     function writeGSUBLookupList(writer, lookups) {
@@ -1353,14 +1315,11 @@
 
     function writeGSUBLookupType1(writer, subtable) {
         const start = writer.getPointer();
-        let writeCoverageTable;
+        writer.addUShort(subtable.substFormat);
+        const writeCoverageTable = writeSingleOffset(writer, start, (w) => writeCoverage(w, subtable.coverage));
         if (subtable.substFormat === 1) {
-            writer.addUShort(1);
-            writeCoverageTable = writeSingleOffset(writer, start, (w) => writeCoverage(w, subtable.coverage));
             writer.addUShort(subtable.deltaGlyphId);
         } else if (subtable.substFormat === 2) {
-            writer.addUShort(2);
-            writeCoverageTable = writeSingleOffset(writer, start, (w) => writeCoverage(w, subtable.coverage));
             writer.addUShort(subtable.substitute.length);
             subtable.substitute.forEach(id => writer.addUShort(id));
         } else {
@@ -1455,16 +1414,7 @@
             }
         }];
         
-        const mockFont = {
-            glyphs: {
-                get(id) {
-                    const name = Object.keys(glyphMap).find(key => glyphMap[key] === id);
-                    return name ? { name: name } : null;
-                }
-            }
-        };
-        
-        const lookupTable = buildGSUBLookup(lookupType, rules, glyphMap, mockFont);
+        const lookupTable = buildGSUBLookup(lookupType, rules, glyphMap);
         return writeGSUBTable(scripts, features, [lookupTable]);
     }
 
