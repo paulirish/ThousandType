@@ -52,10 +52,10 @@ This document tracks planned improvements, roadmap phases, and known bugs.
   - [x] Add `isFontMonospaced` programmatic check (checking "iIlW" glyph widths) and integrate with layout engine fallback gap sizing
 
 ## Phase 3: Core Engine Robustness & Monospace (Roadmap)
-- [ ] **Monospace / Terminal Grouping Support (Pinching)**:
-  - Implement dynamic monospace detection by checking `iIlW` glyph widths.
-  - Implement GPOS single positioning (xPlacement shifts) for browser-based monospace fonts to pinch digits without duplicating glyphs.
-  - Implement GSUB-based terminal mode: duplicate glyphs, apply horizontal translation transform matrices to digit outline contours, and swap them via contextual lookups to preserve character cell constraints in terminal emulators.
+- [x] **Monospace / Terminal Grouping Support (Pinching)**:
+  - [x] Implement dynamic monospace detection by checking `iIlW` glyph widths.
+  - [x] Implement GPOS single positioning (xPlacement shifts) for browser-based monospace fonts to pinch digits without duplicating glyphs.
+  - [x] Implement GSUB-based terminal mode: duplicate glyphs, apply horizontal translation transform matrices to digit outline contours, and swap them via contextual lookups to preserve character cell constraints in terminal emulators.
 - [] **Advanced Capture Rules**:
   - SKIP THIS. ~Port hex number capture (`0x` prefix) with grouping by 4 (e.g. `0x1234_5678`).~
   - SKIP THIS ~Port decimal point capture with grouping by 5 (e.g. `3.14159_26535`) and handle range collision avoidance (`1..10`).~
