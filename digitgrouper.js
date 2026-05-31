@@ -435,17 +435,20 @@
 
         const numTables = view.getUint16(4);
         const originalTables = [];
+        const tableMap = {};
         for (let i = 0; i < numTables; i++) {
             const offset = 12 + i * 16;
             const tag = readTag(view, offset);
             const checksum = view.getUint32(offset + 4);
             const tableOffset = view.getUint32(offset + 8);
             const length = view.getUint32(offset + 12);
-            originalTables.push({ tag, checksum, offset: tableOffset, length });
+            const tableEntry = { tag, checksum, offset: tableOffset, length };
+            originalTables.push(tableEntry);
+            tableMap[tag] = tableEntry;
         }
 
         const getTable = (tag) => {
-            const t = originalTables.find(x => x.tag === tag);
+            const t = tableMap[tag];
             if (!t) return null;
             return new Uint8Array(arrayBuffer, t.offset, t.length);
         };
@@ -474,67 +477,65 @@
         const hheaView = new DataView(hheaData.buffer, hheaData.byteOffset, hheaData.byteLength);
         const numberOfHMetrics = hheaView.getUint16(34);
 
-        const originalMetrics = [];
+        const newHmtxData = new Uint8Array(newNumGlyphs * 4);
+        const newHmtxView = new DataView(newHmtxData.buffer, newHmtxData.byteOffset, newHmtxData.byteLength);
         const hmtxView = new DataView(hmtxData.buffer, hmtxData.byteOffset, hmtxData.byteLength);
         let hmtxOffset = 0;
         let lastWidth = 0;
         for (let i = 0; i < numberOfHMetrics; i++) {
             const width = hmtxView.getUint16(hmtxOffset);
             const lsb = hmtxView.getInt16(hmtxOffset + 2);
-            originalMetrics.push({ width, lsb });
+            newHmtxView.setUint16(i * 4, width);
+            newHmtxView.setInt16(i * 4 + 2, lsb);
             lastWidth = width;
             hmtxOffset += 4;
         }
         for (let i = numberOfHMetrics; i < numGlyphs; i++) {
             const lsb = hmtxView.getInt16(hmtxOffset);
-            originalMetrics.push({ width: lastWidth, lsb });
+            newHmtxView.setUint16(i * 4, lastWidth);
+            newHmtxView.setInt16(i * 4 + 2, lsb);
             hmtxOffset += 2;
         }
 
         // Add 3 new metrics
-        originalMetrics.push({ width: 0, lsb: 0 });
-        originalMetrics.push({ width: 300, lsb: 0 });
+        // Glyph 1 (thsp.capture3): width 0, lsb 0
+        newHmtxView.setUint16(numGlyphs * 4, 0);
+        newHmtxView.setInt16(numGlyphs * 4 + 2, 0);
 
+        // Glyph 2 (thsp.sep3): width 300, lsb 0
+        newHmtxView.setUint16((numGlyphs + 1) * 4, 300);
+        newHmtxView.setInt16((numGlyphs + 1) * 4 + 2, 0);
+
+        // Glyph 3 (thsp.sep3_underscore): width of '_', lsb of '_'
         const underscoreIndex = font.charToGlyphIndex('_');
-        let underscoreMetric = { width: 300, lsb: 0 };
-        if (underscoreIndex !== 0 && underscoreIndex < originalMetrics.length) {
-            underscoreMetric = originalMetrics[underscoreIndex];
+        let underscoreWidth = 300;
+        let underscoreLsb = 0;
+        if (underscoreIndex !== 0 && underscoreIndex < numGlyphs) {
+            underscoreWidth = newHmtxView.getUint16(underscoreIndex * 4);
+            underscoreLsb = newHmtxView.getInt16(underscoreIndex * 4 + 2);
         }
-        originalMetrics.push({ width: underscoreMetric.width, lsb: underscoreMetric.lsb });
-
-        const newHmtxData = new Uint8Array(originalMetrics.length * 4);
-        const newHmtxView = new DataView(newHmtxData.buffer);
-        for (let i = 0; i < originalMetrics.length; i++) {
-            newHmtxView.setUint16(i * 4, originalMetrics[i].width);
-            newHmtxView.setInt16(i * 4 + 2, originalMetrics[i].lsb);
-        }
+        newHmtxView.setUint16((numGlyphs + 2) * 4, underscoreWidth);
+        newHmtxView.setInt16((numGlyphs + 2) * 4 + 2, underscoreLsb);
 
         const newHheaData = new Uint8Array(hheaData);
         const newHheaView = new DataView(newHheaData.buffer, newHheaData.byteOffset, newHheaData.byteLength);
-        newHheaView.setUint16(34, originalMetrics.length);
+        newHheaView.setUint16(34, newNumGlyphs);
 
         // 3. Rebuild glyf & loca
         const headView = new DataView(headData.buffer, headData.byteOffset, headData.byteLength);
         const indexToLocFormat = headView.getInt16(50);
-
         const locaView = new DataView(locaData.buffer, locaData.byteOffset, locaData.byteLength);
-        const offsets = [];
-        if (indexToLocFormat === 0) {
-            for (let i = 0; i <= numGlyphs; i++) {
-                offsets.push(locaView.getUint16(i * 2) * 2);
-            }
-        } else if (indexToLocFormat === 1) {
-            for (let i = 0; i <= numGlyphs; i++) {
-                offsets.push(locaView.getUint32(i * 4));
-            }
-        } else {
-            return null;
-        }
 
         let underscoreGlyfData = new Uint8Array(0);
         if (underscoreIndex !== 0 && underscoreIndex < numGlyphs) {
-            const start = offsets[underscoreIndex];
-            const end = offsets[underscoreIndex + 1];
+            let start, end;
+            if (indexToLocFormat === 0) {
+                start = locaView.getUint16(underscoreIndex * 2) * 2;
+                end = locaView.getUint16((underscoreIndex + 1) * 2) * 2;
+            } else {
+                start = locaView.getUint32(underscoreIndex * 4);
+                end = locaView.getUint32((underscoreIndex + 1) * 4);
+            }
             const size = end - start;
             if (size > 0) {
                 underscoreGlyfData = new Uint8Array(glyfData.buffer, glyfData.byteOffset + start, size);
@@ -556,22 +557,20 @@
         let newLocaData;
         if (indexToLocFormat === 0) {
             newLocaData = new Uint8Array((newNumGlyphs + 1) * 2);
-            const newLocaView = new DataView(newLocaData.buffer);
-            for (let i = 0; i <= numGlyphs; i++) {
-                newLocaView.setUint16(i * 2, offsets[i] / 2);
-            }
+            newLocaData.set(locaData);
+            const newLocaView = new DataView(newLocaData.buffer, newLocaData.byteOffset, newLocaData.byteLength);
             newLocaView.setUint16((numGlyphs + 1) * 2, glyfData.length / 2);
             newLocaView.setUint16((numGlyphs + 2) * 2, glyfData.length / 2);
             newLocaView.setUint16((numGlyphs + 3) * 2, (glyfData.length + finalUnderscoreSize) / 2);
-        } else {
+        } else if (indexToLocFormat === 1) {
             newLocaData = new Uint8Array((newNumGlyphs + 1) * 4);
-            const newLocaView = new DataView(newLocaData.buffer);
-            for (let i = 0; i <= numGlyphs; i++) {
-                newLocaView.setUint32(i * 4, offsets[i]);
-            }
+            newLocaData.set(locaData);
+            const newLocaView = new DataView(newLocaData.buffer, newLocaData.byteOffset, newLocaData.byteLength);
             newLocaView.setUint32((numGlyphs + 1) * 4, glyfData.length);
             newLocaView.setUint32((numGlyphs + 2) * 4, glyfData.length);
             newLocaView.setUint32((numGlyphs + 3) * 4, glyfData.length + finalUnderscoreSize);
+        } else {
+            return null;
         }
 
         // 4. Rebuild post
@@ -580,42 +579,45 @@
         let newPostData;
         if (postVersion === 0x00020000) {
             const numberOfGlyphs = postView.getUint16(32);
-            const glyphNameIndex = [];
-            for (let i = 0; i < numberOfGlyphs; i++) {
-                glyphNameIndex.push(postView.getUint16(34 + i * 2));
-            }
             let postOffset = 34 + numberOfGlyphs * 2;
-            const names = [];
+            let customNamesCount = 0;
             while (postOffset < postData.length) {
                 const len = postData[postOffset];
-                let str = '';
-                for (let i = 0; i < len; i++) {
-                    str += String.fromCharCode(postData[postOffset + 1 + i]);
-                }
-                names.push(str);
+                customNamesCount++;
                 postOffset += 1 + len;
             }
 
             const newNumberOfGlyphs = numberOfGlyphs + 3;
             const newNames = [GLYPH_CAPTURE, GLYPH_SEP, GLYPH_SEP_UNDERSCORE];
-            const nextCustomIndex = 258 + names.length;
-            const newGlyphNameIndex = [...glyphNameIndex, nextCustomIndex, nextCustomIndex + 1, nextCustomIndex + 2];
-            const finalNames = [...names, ...newNames];
+            const nextCustomIndex = 258 + customNamesCount;
 
-            let newSize = 34 + newNumberOfGlyphs * 2;
-            finalNames.forEach(name => {
+            let newSize = postData.length + 6; // 3 new glyphs * 2 bytes = 6 bytes
+            newNames.forEach(name => {
                 newSize += 1 + name.length;
             });
 
             newPostData = new Uint8Array(newSize);
-            const newPostView = new DataView(newPostData.buffer);
+            const newPostView = new DataView(newPostData.buffer, newPostData.byteOffset, newPostData.byteLength);
             newPostData.set(postData.subarray(0, 32), 0);
             newPostView.setUint16(32, newNumberOfGlyphs);
-            for (let i = 0; i < newNumberOfGlyphs; i++) {
-                newPostView.setUint16(34 + i * 2, newGlyphNameIndex[i]);
-            }
-            let writeOffset = 34 + newNumberOfGlyphs * 2;
-            finalNames.forEach(name => {
+            
+            // Copy existing glyphNameIndex
+            newPostData.set(postData.subarray(34, 34 + numberOfGlyphs * 2), 34);
+            
+            // Append 3 new custom indices
+            newPostView.setUint16(34 + numberOfGlyphs * 2, nextCustomIndex);
+            newPostView.setUint16(34 + numberOfGlyphs * 2 + 2, nextCustomIndex + 1);
+            newPostView.setUint16(34 + numberOfGlyphs * 2 + 4, nextCustomIndex + 2);
+
+            // Copy all existing custom names in one go
+            const oldNamesStart = 34 + numberOfGlyphs * 2;
+            const oldNamesLength = postData.length - oldNamesStart;
+            const newNamesStart = 34 + newNumberOfGlyphs * 2;
+            newPostData.set(postData.subarray(oldNamesStart, postData.length), newNamesStart);
+
+            // Append 3 new custom names
+            let writeOffset = newNamesStart + oldNamesLength;
+            newNames.forEach(name => {
                 newPostData[writeOffset] = name.length;
                 for (let i = 0; i < name.length; i++) {
                     newPostData[writeOffset + 1 + i] = name.charCodeAt(i);
@@ -626,44 +628,57 @@
             newPostData = new Uint8Array(postData);
         }
 
-        // Assemble
-        const finalTables = {};
-        originalTables.forEach(t => {
-            finalTables[t.tag] = new Uint8Array(arrayBuffer, t.offset, t.length);
-        });
-
-        finalTables['hhea'] = newHheaData;
-        finalTables['maxp'] = newMaxpData;
-        finalTables['hmtx'] = newHmtxData;
-        finalTables['loca'] = newLocaData;
-        finalTables['glyf'] = newGlyfData;
-        finalTables['post'] = newPostData;
-        finalTables['GSUB'] = gsubData;
-
         // Clear checkSumAdjustment in head
         const newHeadData = new Uint8Array(headData);
         const newHeadView = new DataView(newHeadData.buffer, newHeadData.byteOffset, newHeadData.byteLength);
         newHeadView.setUint32(8, 0);
-        finalTables['head'] = newHeadData;
 
-        const tags = Object.keys(finalTables).sort();
+        // Assemble
+        const tags = [];
+        for (let i = 0; i < originalTables.length; i++) {
+            const tag = originalTables[i].tag;
+            if (tag !== 'GSUB') {
+                tags.push(tag);
+            }
+        }
+        if (!tableMap['GSUB']) {
+            tags.push('GSUB');
+        }
+        tags.sort();
+
+        const getFinalTableData = (tag) => {
+            switch (tag) {
+                case 'hhea': return newHheaData;
+                case 'maxp': return newMaxpData;
+                case 'hmtx': return newHmtxData;
+                case 'loca': return newLocaData;
+                case 'glyf': return newGlyfData;
+                case 'post': return newPostData;
+                case 'GSUB': return gsubData;
+                case 'head': return newHeadData;
+                default: {
+                    const entry = tableMap[tag];
+                    return new Uint8Array(arrayBuffer, entry.offset, entry.length);
+                }
+            }
+        };
+
         const newNumTables = tags.length;
         let currentOffset = 12 + newNumTables * 16;
-
-        const tableRecords = [];
-        tags.forEach(tag => {
-            const data = finalTables[tag];
+        const tableRecords = new Array(newNumTables);
+        for (let i = 0; i < newNumTables; i++) {
+            const tag = tags[i];
+            const data = getFinalTableData(tag);
             const length = data.length;
             const padding = (4 - (length % 4)) % 4;
-            tableRecords.push({
+            tableRecords[i] = {
                 tag: tag,
                 data: data,
                 offset: currentOffset,
-                length: length,
-                paddedLength: length + padding
-            });
+                length: length
+            };
             currentOffset += length + padding;
-        });
+        }
 
         const totalSize = currentOffset;
         const newBuffer = new ArrayBuffer(totalSize);
@@ -679,7 +694,8 @@
         newView.setUint16(8, entrySelector);
         newView.setUint16(10, rangeShift);
 
-        tableRecords.forEach((r, i) => {
+        for (let i = 0; i < newNumTables; i++) {
+            const r = tableRecords[i];
             const dirOffset = 12 + i * 16;
             writeTag(newView, dirOffset, r.tag);
             const checksum = calcChecksum(r.data);
@@ -687,15 +703,21 @@
             newView.setUint32(dirOffset + 8, r.offset);
             newView.setUint32(dirOffset + 12, r.length);
             newBytes.set(r.data, r.offset);
-        });
+        }
 
         // Recalculate file checksum and update head
         const fileChecksum = calcChecksum(newBytes);
         const adjustment = (0xB1B0AFBA - fileChecksum) >>> 0;
 
-        const headRecord = tableRecords.find(r => r.tag === 'head');
-        if (headRecord) {
-            newView.setUint32(headRecord.offset + 8, adjustment);
+        let headOffset = 0;
+        for (let i = 0; i < newNumTables; i++) {
+            if (tableRecords[i].tag === 'head') {
+                headOffset = tableRecords[i].offset;
+                break;
+            }
+        }
+        if (headOffset > 0) {
+            newView.setUint32(headOffset + 8, adjustment);
         }
 
         return newBuffer;
