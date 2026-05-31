@@ -546,6 +546,85 @@ async function runDOMVerification() {
   holder.appendChild(resultsDiv);
 }
 
+class WorkerPool {
+    constructor(workerScript, poolSize = 8) {
+        this.workerScript = workerScript;
+        this.poolSize = poolSize;
+        this.workers = [];
+        this.queue = [];
+        this.activeCount = 0;
+    }
+
+    async runTask(fontBuffer, options, index) {
+        return new Promise((resolve, reject) => {
+            this.queue.push({ fontBuffer, options, index, resolve, reject });
+            this.next();
+        });
+    }
+
+    next() {
+        if (this.activeCount >= this.poolSize || this.queue.length === 0) {
+            return;
+        }
+
+        const task = this.queue.shift();
+        this.activeCount++;
+
+        let worker = this.workers.pop();
+        if (!worker) {
+            worker = new Worker(this.workerScript);
+        }
+
+        worker.onmessage = (e) => {
+            this.activeCount--;
+            this.workers.push(worker); // return to pool
+            
+            if (e.data.error) {
+                task.reject(new Error(e.data.error));
+            } else {
+                task.resolve(e.data.patchedBuffer);
+            }
+            this.next();
+        };
+
+        worker.onerror = (err) => {
+            this.activeCount--;
+            task.reject(err);
+            this.next();
+        };
+
+        // Transfer the arrayBuffer to worker
+        worker.postMessage({
+            fontBuffer: task.fontBuffer,
+            options: task.options,
+            index: task.index
+        }, [task.fontBuffer]);
+    }
+
+    terminateAll() {
+        this.workers.forEach(w => w.terminate());
+        this.workers = [];
+        this.queue = [];
+        this.activeCount = 0;
+    }
+}
+
+async function limitConcurrency(tasks, limit) {
+    const results = [];
+    const executing = new Set();
+    for (const task of tasks) {
+        const p = Promise.resolve().then(() => task());
+        results.push(p);
+        executing.add(p);
+        const clean = () => executing.delete(p);
+        p.then(clean, clean);
+        if (executing.size >= limit) {
+            await Promise.race(executing);
+        }
+    }
+    return Promise.all(results);
+}
+
 async function runBulkTest() {
     const container = document.getElementById('bulk-results-container');
     const resultsDiv = document.getElementById('bulk-results');
@@ -590,12 +669,13 @@ async function runBulkTest() {
             cards.push({ card, fontNameDiv, diffDiv, comparisonGrid, font: f, index: i });
         }
 
-        // Process cards asynchronously
-        for (const item of cards) {
+        const pool = new WorkerPool('patch-worker.js', 8);
+
+        // Process cards asynchronously with up to 8 concurrent tasks
+        const tasks = cards.map(item => async () => {
             const { card, fontNameDiv, diffDiv, comparisonGrid, font, index } = item;
             
             fontNameDiv.textContent = `${font.name} (fetching...)`;
-            await (window.scheduler?.yield() || new Promise(resolve => setTimeout(resolve, 0)));
 
             try {
                 const fontRes = await fetch(font.path);
@@ -603,31 +683,31 @@ async function runBulkTest() {
                 const buffer = await fontRes.arrayBuffer();
 
                 fontNameDiv.textContent = `${font.name} (patching...)`;
-                await (window.scheduler?.yield() || new Promise(resolve => setTimeout(resolve, 0)));
 
-                const start = performance.now();
-                let patchedBuffer;
-                let patchError = null;
-                try {
-                    patchedBuffer = window.DigitGrouper.patchFont(buffer.slice(0));
-                } catch (err) {
-                    patchError = err;
-                }
-                const elapsed = performance.now() - start;
-
+                // Load original font face in parallel
                 const familyOrig = `myFontOriginal_${index}`;
                 const origSpan = document.createElement('span');
                 origSpan.className = 'original-text';
                 origSpan.textContent = '123456789 ';
 
-                try {
-                    const faceOrig = new FontFace(familyOrig, buffer);
-                    await faceOrig.load();
+                const origBuffer = buffer.slice(0);
+                const faceOrig = new FontFace(familyOrig, origBuffer);
+                const loadOrigPromise = faceOrig.load().then(() => {
                     document.fonts.add(faceOrig);
                     origSpan.style.fontFamily = `"${familyOrig}"`;
-                } catch (fontErr) {
-                    console.warn(`Failed to load original FontFace for ${font.name}:`, fontErr);
+                }).catch(err => {
+                    console.warn(`Failed to load original FontFace for ${font.name}:`, err);
+                });
+
+                const start = performance.now();
+                let patchedBuffer;
+                let patchError = null;
+                try {
+                    patchedBuffer = await pool.runTask(buffer, {}, index);
+                } catch (err) {
+                    patchError = err;
                 }
+                const elapsed = performance.now() - start;
 
                 const patchSpan = document.createElement('span');
                 patchSpan.className = 'patched-text';
@@ -647,6 +727,9 @@ async function runBulkTest() {
                         patchError = fontErr;
                     }
                 }
+
+                // Ensure original font is loaded before layout measurements
+                await loadOrigPromise;
 
                 if (patchError) {
                     fontNameDiv.innerHTML = `${font.name} <span style="color:red">(patch failed: ${patchError.message})</span>`;
@@ -697,10 +780,11 @@ async function runBulkTest() {
                 fontNameDiv.innerHTML = `${font.name} <span style="color:red">(error: ${err.message})</span>`;
                 diffDiv.textContent = 'Diff: N/A';
             }
+        });
 
-            // Yield execution
-            await (window.scheduler?.yield() || new Promise(resolve => setTimeout(resolve, 0)));
-        }
+        await limitConcurrency(tasks, 8);
+        pool.terminateAll();
+
     } catch (err) {
         resultsDiv.innerHTML = `<p style="color:red">Error: ${err.message}</p>`;
     }
