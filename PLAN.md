@@ -38,7 +38,7 @@ This document tracks planned improvements, roadmap phases, and known bugs.
   - [x] Run Code Simplifier subagents to identify reuse, quality, and efficiency improvements.
   - [x] Review the synthesized proposal.
 - [ ] **Implement Test Coverage Upgrades**:
-  - [ ] Add `tests/unit/cff-patcher.test.js` (Verify structural changes in CFF/OTF fonts)
+  - [x] Add `tests/unit/cff-patcher.test.js` (Verify structural changes in CFF/OTF fonts)
   - [ ] Add `tests/unit/error-handling.test.js` (Sync WOFF2 throw, invalid tag lengths, no-digit fonts)
   - [ ] Add `tests/unit/custom-options.test.js` (Verify disabling space/underscore grouping)
   - [ ] Add `tests/unit/gsub-fallback.test.js` (Verify GSUB merge failure fallback path)
