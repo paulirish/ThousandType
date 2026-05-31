@@ -1,29 +1,16 @@
 (function (root, factory) {
     if (typeof define === 'function' && define.amd) {
         // AMD
-        define(['opentype.js'], factory);
+        define(['opentype.js', './writer-utils.js', './monospace.js'], factory);
     } else if (typeof module === 'object' && module.exports) {
         // CommonJS
-        module.exports = factory(require('opentype.js'));
+        module.exports = factory(require('opentype.js'), require('./writer-utils.js'), require('./monospace.js'));
     } else {
         // Browser globals
-        // If opentype is available as root.opentype
-        root.DigitGrouper = factory(root.opentype);
+        root.DigitGrouper = factory(root.opentype, root.WriterUtils, root.Monospace);
     }
-}(typeof self !== 'undefined' ? self : this, function (opentype) {
+}(typeof self !== 'undefined' ? self : this, function (opentype, WriterUtils, Monospace) {
 
-    function calcChecksum(data) {
-        const bytes = data instanceof Uint8Array ? data : new Uint8Array(data);
-        let sum = 0;
-        const count = Math.floor((bytes.length + 3) / 4);
-        for (let i = 0; i < count; i += 1) {
-            sum += (bytes[i * 4] << 24) +
-                   (bytes[i * 4 + 1] << 16) +
-                   (bytes[i * 4 + 2] << 8) +
-                   (bytes[i * 4 + 3] || 0);
-        }
-        return sum >>> 0;
-    }
 
     if (opentype && opentype.Font && !opentype.Font.prototype._originalToTables) {
         opentype.Font.prototype._originalToTables = opentype.Font.prototype.toTables;
@@ -116,7 +103,7 @@
                                         if (t.tableName === 'head') {
                                             t.checkSumAdjustment = 0;
                                         }
-                                        tableRecord.checkSum = calcChecksum(t.encode());
+                                        tableRecord.checkSum = WriterUtils.calcChecksum(t.encode());
                                     }
 
                                     newTableFields.push({name: t.tableName + ' table', type: 'RECORD', value: t});
@@ -139,7 +126,7 @@
                                 if (headField) {
                                     const headTable = headField.value;
                                     const bytes = sfntTable.encode();
-                                    const checkSum = calcChecksum(bytes);
+                                    const checkSum = WriterUtils.calcChecksum(bytes);
                                     headTable.checkSumAdjustment = 0xB1B0AFBA - checkSum;
                                 }
                             }
@@ -176,27 +163,7 @@
      * @param {ArrayBuffer} arrayBuffer - The input font buffer.
      * @returns {ArrayBuffer} - The patched font buffer.
      */
-    function isFontMonospaced(font) {
-        const chars = ['i', 'I', 'l', 'W'];
-        const widths = [];
-        for (const char of chars) {
-            try {
-                const glyph = font.charToGlyph(char);
-                if (glyph && glyph.index !== 0) {
-                    widths.push(glyph.advanceWidth);
-                }
-            } catch (e) {
-                // ignore
-            }
-        }
-        if (widths.length === 0) {
-            return false;
-        }
-        const firstWidth = widths[0];
-        return widths.every(w => w === firstWidth);
-    }
-
-    function calculateGapSize(font) {
+        function calculateGapSize(font) {
         let zeroWidth = 300;
         try {
             const zeroGlyph = font.charToGlyph('0');
@@ -206,7 +173,7 @@
         } catch (e) {
             // ignore
         }
-        if (isFontMonospaced(font)) {
+        if (Monospace.isFontMonospaced(font)) {
             return 0;
         } else {
             return Math.round(zeroWidth / 4);
@@ -276,7 +243,7 @@
         let sepUnderscoreGlyph;
         if (underscoreGlyph && underscoreGlyph.index !== 0) {
             let path = underscoreGlyph.path;
-            if (isFontMonospaced(font)) {
+            if (Monospace.isFontMonospaced(font)) {
                 let zeroWidth = 300;
                 try {
                     const zeroGlyph = font.charToGlyph('0');
@@ -300,7 +267,7 @@
             sepUnderscoreGlyph = new opentype.Glyph({
                 name: GLYPH_SEP_UNDERSCORE,
                 unicode: undefined,
-                advanceWidth: isFontMonospaced(font) ? 0 : underscoreGlyph.advanceWidth,
+                advanceWidth: Monospace.isFontMonospaced(font) ? 0 : underscoreGlyph.advanceWidth,
                 path: path
             });
         } else {
@@ -333,61 +300,7 @@
                 }
             } catch (e) {}
             const visualGapSize = Math.round(zeroWidth / 3);
-
-            const shiftsList = [
-                { name: 'lf_1_4', dx: -Math.round(visualGapSize / 4) },
-                { name: 'lf_1_2', dx: -Math.round(visualGapSize / 2) },
-                { name: 'lf_3_4', dx: -Math.round(visualGapSize * 3 / 4) },
-                { name: 'lf_1_1', dx: -visualGapSize },
-                { name: 'rt_1_1', dx: visualGapSize },
-                { name: 'rt_2_3', dx: Math.round(visualGapSize * 2 / 3) },
-                { name: 'rt_1_3', dx: Math.round(visualGapSize / 3) },
-                { name: 'rt_1_2', dx: Math.round(visualGapSize / 2) }
-            ];
-            const digits = ['zero', 'one', 'two', 'three', 'four', 'five', 'six', 'seven', 'eight', 'nine'];
-            
-            digits.forEach(digitName => {
-                let origGlyph = null;
-                try {
-                    origGlyph = font.charToGlyph(digitName === 'zero' ? '0' : digitName === 'one' ? '1' : digitName === 'two' ? '2' : digitName === 'three' ? '3' : digitName === 'four' ? '4' : digitName === 'five' ? '5' : digitName === 'six' ? '6' : digitName === 'seven' ? '7' : digitName === 'eight' ? '8' : '9');
-                } catch(e) {}
-                
-                if (!origGlyph) {
-                    for (let i = 0; i < font.glyphs.length; i++) {
-                        const g = font.glyphs.get(i);
-                        if (g.name === digitName) {
-                            origGlyph = g;
-                            break;
-                        }
-                    }
-                }
-
-                if (origGlyph) {
-                    shiftsList.forEach(shift => {
-                        const newName = `${digitName}.${shift.name}`;
-                        const shiftedPath = clonePath(origGlyph.path);
-                        shiftedPath.commands.forEach(cmd => {
-                            if (cmd.x !== undefined) cmd.x += shift.dx;
-                            if (cmd.y !== undefined) cmd.y += 0;
-                            if (cmd.x1 !== undefined) cmd.x1 += shift.dx;
-                            if (cmd.y1 !== undefined) cmd.y1 += 0;
-                            if (cmd.x2 !== undefined) cmd.x2 += shift.dx;
-                            if (cmd.y2 !== undefined) cmd.y2 += 0;
-                        });
-
-                        const newGlyph = new opentype.Glyph({
-                            name: newName,
-                            unicode: undefined,
-                            advanceWidth: origGlyph.advanceWidth,
-                            path: shiftedPath
-                        });
-
-                        const newIndex = font.glyphs.length;
-                        font.glyphs.push(newIndex, newGlyph);
-                        font.glyphNames.names.push(newGlyph.name);
-                    });
-                }
-            });
+            Monospace.applyTerminalCFFShifts(font, visualGapSize);
         }
     }
 
@@ -716,199 +629,7 @@
     }
 
     function buildDigitGroupingGPOSTable(font, glyphMap, originalGPOSLookupBlobs, gapSize, options = {}) {
-        const digitRegex = /^(zero|one|two|three|four|five|six|seven|eight|nine)(\.1)?(\.tnum)?(\.sc)?(\.soft)?$/i;
-        const digitGlyphs = Object.keys(glyphMap).filter(name => digitRegex.test(name));
-        const digitGlyphIds = digitGlyphs.map(name => glyphMap[name]).filter(id => id !== undefined && id !== -1);
-        if (digitGlyphIds.length === 0) {
-             return null;
-        }
-
-        const featuresConfig = Object.assign({
-            space: 'dgsp',
-            underscore: FEATURE_CALT
-        }, options.features);
-
-        let scripts = [];
-        let features = [];
-        let lookups = [];
-
-        if (font.tables.gpos) {
-            scripts = font.tables.gpos.scripts || [];
-            features = font.tables.gpos.features || [];
-            lookups = font.tables.gpos.lookups || [];
-            lookups.forEach((l, i) => {
-                if (originalGPOSLookupBlobs[i]) {
-                    l.rawBytes = originalGPOSLookupBlobs[i];
-                }
-            });
-        } else {
-            scripts = [{
-                tag: 'DFLT',
-                script: {
-                    defaultLangSys: { requiredFeatureIndex: 0xffff, featureIndexes: [] },
-                    langSysRecords: []
-                }
-            }];
-        }
-
-        const lookup1 = {
-            lookupType: 1,
-            lookupFlag: 0,
-            subtables: [{
-                posFormat: 1,
-                coverage: {
-                    format: 1,
-                    glyphs: digitGlyphIds
-                },
-                valueFormat: 1,
-                valueRecord: { xPlacement: gapSize }
-            }]
-        };
-
-        const lookup2 = {
-            lookupType: 1,
-            lookupFlag: 0,
-            subtables: [{
-                posFormat: 1,
-                coverage: {
-                    format: 1,
-                    glyphs: digitGlyphIds
-                },
-                valueFormat: 1,
-                valueRecord: { xPlacement: Math.round(gapSize / 2) }
-            }]
-        };
-
-        const l1Index = lookups.length;
-        lookups.push(lookup1);
-        const l2Index = lookups.length;
-        lookups.push(lookup2);
-
-        const sepIds = [];
-        if (glyphMap[GLYPH_SEP] !== undefined) sepIds.push(glyphMap[GLYPH_SEP]);
-        if (glyphMap[GLYPH_SEP_UNDERSCORE] !== undefined) sepIds.push(glyphMap[GLYPH_SEP_UNDERSCORE]);
-
-        if (sepIds.length === 0) {
-            return null;
-        }
-
-        const lookup3 = {
-            lookupType: 8,
-            lookupFlag: 0,
-            subtables: [{
-                backtrackCoverages: [
-                    { format: 1, glyphs: sepIds }
-                ],
-                inputCoverages: [
-                    { format: 1, glyphs: digitGlyphIds },
-                    { format: 1, glyphs: digitGlyphIds }
-                ],
-                lookaheadCoverages: [],
-                posLookupRecords: [
-                    { sequenceIndex: 0, lookupListIndex: l1Index },
-                    { sequenceIndex: 1, lookupListIndex: l2Index }
-                ]
-            }]
-        };
-
-        const l3Index = lookups.length;
-        lookups.push(lookup3);
-
-        const featureLookupsMap = {};
-
-        function addLookupsToFeature(tag, lookupIndices) {
-            if (!tag || typeof tag !== 'string') return;
-            if (tag.length !== 4) {
-                 throw new Error(`Invalid OpenType feature tag: "${tag}". Must be exactly 4 characters.`);
-            }
-            if (!featureLookupsMap[tag]) {
-                featureLookupsMap[tag] = [];
-            }
-            featureLookupsMap[tag].push(...lookupIndices);
-        }
-
-        if (featuresConfig.space) {
-            addLookupsToFeature(featuresConfig.space, [l3Index]);
-        }
-        if (featuresConfig.underscore) {
-            addLookupsToFeature(featuresConfig.underscore, [l3Index]);
-        }
-
-        const newlyCreatedFeatures = [];
-        for (const [tag, lookupIndices] of Object.entries(featureLookupsMap)) {
-            const matchingRecords = features.filter(f => f.tag === tag);
-            if (matchingRecords.length === 0) {
-                const record = { tag: tag, feature: { featureParams: 0, lookupListIndexes: [] } };
-                features.push(record);
-                matchingRecords.push(record);
-                newlyCreatedFeatures.push(record);
-            }
-            matchingRecords.forEach(record => {
-                lookupIndices.forEach(idx => {
-                    if (!record.feature.lookupListIndexes.includes(idx)) {
-                        record.feature.lookupListIndexes.push(idx);
-                    }
-                });
-            });
-        }
-
-        function addFeatureToAllScripts(scriptsList, featureIdx) {
-             scriptsList.forEach(s => {
-                if (s.script.defaultLangSys) {
-                    if (!s.script.defaultLangSys.featureIndexes.includes(featureIdx)) {
-                        s.script.defaultLangSys.featureIndexes.push(featureIdx);
-                    }
-                }
-                if (s.script.langSysRecords) {
-                      s.script.langSysRecords.forEach(ls => {
-                        if (!ls.langSys.featureIndexes.includes(featureIdx)) {
-                            ls.langSys.featureIndexes.push(featureIdx);
-                        }
-                      });
-                }
-            });
-        }
-
-        newlyCreatedFeatures.forEach(record => {
-             addFeatureToAllScripts(scripts, features.indexOf(record));
-        });
-
-        try {
-            return writeGPOSTable(scripts, features, lookups);
-        } catch (e) {
-            console.warn("Failed to merge existing GPOS. Overwriting with minimal GPOS.", e);
-            const cleanFeatures = [];
-            const cleanFeatureIndexes = [];
-            let featIdx = 0;
-
-            for (const [tag, lookupIndices] of Object.entries(featureLookupsMap)) {
-                cleanFeatures.push({
-                    tag: tag,
-                    feature: { featureParams: 0, lookupListIndexes: [] }
-                });
-                cleanFeatureIndexes.push(featIdx++);
-            }
-
-            const cleanScripts = [{
-                tag: 'DFLT',
-                script: {
-                    defaultLangSys: { requiredFeatureIndex: 0xffff, featureIndexes: cleanFeatureIndexes },
-                    langSysRecords: []
-                }
-            }];
-
-            const cleanLookups = [lookup1, lookup2, lookup3];
-            
-            cleanFeatures.forEach((cf, i) => {
-                cf.feature.lookupListIndexes = featureLookupsMap[cf.tag].map(idx => {
-                    if (idx === l1Index) return 0;
-                    if (idx === l2Index) return 1;
-                    if (idx === l3Index) return 2;
-                });
-            });
-
-            return writeGPOSTable(cleanScripts, cleanFeatures, cleanLookups);
-        }
+        return Monospace.buildDigitGroupingGPOSTable(font, glyphMap, originalGPOSLookupBlobs, gapSize, options);
     }
 
     function serializeBaseFont(font) {
@@ -947,7 +668,7 @@
         const tableMap = {};
         for (let i = 0; i < numTables; i++) {
             const offset = 12 + i * 16;
-            const tag = readTag(view, offset);
+            const tag = WriterUtils.readTag(view, offset);
             const checksum = view.getUint32(offset + 4);
             const tableOffset = view.getUint32(offset + 8);
             const length = view.getUint32(offset + 12);
@@ -1051,7 +772,7 @@
         let underscoreWidth = gapSize;
         let underscoreLsb = 0;
         if (underscoreIndex !== 0 && underscoreIndex < numGlyphs) {
-            underscoreWidth = isFontMonospaced(font) ? gapSize : newHmtxView.getUint16(underscoreIndex * 4);
+            underscoreWidth = Monospace.isFontMonospaced(font) ? gapSize : newHmtxView.getUint16(underscoreIndex * 4);
             underscoreLsb = newHmtxView.getInt16(underscoreIndex * 4 + 2);
         }
         newHmtxView.setUint16((numGlyphs + 2) * 4, underscoreWidth);
@@ -1109,7 +830,7 @@
             pad = 1;
         }
 
-        const isMonospacedAndNotTerminal = isFontMonospaced(font) && !options.terminal;
+        const isMonospacedAndNotTerminal = Monospace.isFontMonospaced(font) && !options.terminal;
         let origUnderscoreWidth = 0;
         let scaleX = 1.0;
         let dx = 0;
@@ -1384,15 +1105,15 @@
         for (let i = 0; i < newNumTables; i++) {
             const r = tableRecords[i];
             const dirOffset = 12 + i * 16;
-            writeTag(newView, dirOffset, r.tag);
-            const checksum = calcChecksum(r.data);
+            WriterUtils.writeTag(newView, dirOffset, r.tag);
+            const checksum = WriterUtils.calcChecksum(r.data);
             newView.setUint32(dirOffset + 4, checksum);
             newView.setUint32(dirOffset + 8, r.offset);
             newView.setUint32(dirOffset + 12, r.length);
             newBytes.set(r.data, r.offset);
         }
 
-        const fileChecksum = calcChecksum(newBytes);
+        const fileChecksum = WriterUtils.calcChecksum(newBytes);
         const adjustment = (0xB1B0AFBA - fileChecksum) >>> 0;
 
         let headOffset = 0;
@@ -1446,7 +1167,7 @@
         const gsubData = buildDigitGroupingGSUBTable(font, glyphMap, originalGSUBLookupBlobs, options);
 
         let finalGposBytes = gposBytes;
-        if (isFontMonospaced(font) && !options.terminal) {
+        if (Monospace.isFontMonospaced(font) && !options.terminal) {
             let zeroWidth = 300;
             try {
                 const zeroGlyph = font.charToGlyph('0');
@@ -1489,13 +1210,13 @@
         for (let i = 0; i < numTables; i++) {
             const offset = 12 + i * 16;
             entries.push({
-                tag: readTag(view, offset),
+                tag: WriterUtils.readTag(view, offset),
                 checksum: view.getUint32(offset + 4),
                 offset: view.getUint32(offset + 8),
                 length: view.getUint32(offset + 12)
             });
         }
-        const checksum = calcChecksum(tableData);
+        const checksum = WriterUtils.calcChecksum(tableData);
 
         const existingIndex = entries.findIndex(e => e.tag === tag);
         if (existingIndex !== -1) {
@@ -1539,7 +1260,7 @@
 
         entries.forEach((e, i) => {
             const dirOffset = 12 + i * 16;
-            writeTag(newView, dirOffset, e.tag);
+            WriterUtils.writeTag(newView, dirOffset, e.tag);
             newView.setUint32(dirOffset + 4, e.checksum);
             newView.setUint32(dirOffset + 8, e.newOffset);
             newView.setUint32(dirOffset + 12, e.length);
@@ -1553,23 +1274,6 @@
         });
 
         return newBuffer;
-    }
-
-    function readTag(view, offset) {
-        return String.fromCharCode(
-            view.getUint8(offset),
-            view.getUint8(offset + 1),
-            view.getUint8(offset + 2),
-            view.getUint8(offset + 3)
-        );
-    }
-
-    function writeTag(view, offset, tag) {
-        const tagVal = (tag.charCodeAt(0) << 24) |
-                       (tag.charCodeAt(1) << 16) |
-                       (tag.charCodeAt(2) << 8) |
-                       tag.charCodeAt(3);
-        view.setUint32(offset, tagVal);
     }
 
     function getTableData(buffer, tag) {
@@ -1635,141 +1339,7 @@
 
 
 
-    class BinaryWriter {
-        constructor() {
-            this.data = [];
-        }
 
-        addByte(v) { this.data.push(v & 0xFF); }
-        addUShort(v) { this.addByte(v >> 8); this.addByte(v); }
-        addShort(v) { this.addUShort(v); }
-        addULong(v) { this.addUShort(v >> 16); this.addUShort(v); }
-        addBytes(bytes) {
-            for (let i = 0; i < bytes.length; i++) {
-                this.addByte(bytes[i]);
-            }
-        }
-        addTag(tag) {
-            for (let i = 0; i < 4; i++) {
-                this.addByte(tag.charCodeAt(i));
-            }
-        }
-        getData() { return new Uint8Array(this.data); }
-        getPointer() { return this.data.length; }
-    }
-
-
-
-    function setUShort(data, pos, val) {
-        data[pos] = (val >> 8) & 0xFF;
-        data[pos+1] = val & 0xFF;
-    }
-
-    function writeSingleOffset(writer, startPointer, writeItemFn) {
-        const offsetPos = writer.getPointer();
-        writer.addUShort(0);
-        return () => {
-            const offset = writer.getPointer() - startPointer;
-            setUShort(writer.data, offsetPos, offset);
-            writeItemFn(writer);
-        };
-    }
-
-    function writeOffsetList(writer, startPointer, items, writeItemFn) {
-        writer.addUShort(items.length);
-        const offsetsPos = [];
-        items.forEach(() => {
-            offsetsPos.push(writer.getPointer());
-            writer.addUShort(0);
-        });
-        return () => {
-            items.forEach((item, i) => {
-                const offset = writer.getPointer() - startPointer;
-                setUShort(writer.data, offsetsPos[i], offset);
-                writeItemFn(writer, item);
-            });
-        };
-    }
-
-    function writeScriptList(writer, scripts) {
-        const start = writer.getPointer();
-        writer.addUShort(scripts.length);
-        const writeScripts = [];
-        scripts.forEach(s => {
-            writer.addTag(s.tag);
-            writeScripts.push(writeSingleOffset(writer, start, (w) => writeScriptTable(w, s.script)));
-        });
-        writeScripts.forEach(fn => fn());
-    }
-
-    function writeScriptTable(writer, script) {
-        const start = writer.getPointer();
-        
-        let writeDefaultLangSys = null;
-        if (script.defaultLangSys) {
-            writeDefaultLangSys = writeSingleOffset(writer, start, (w) => writeLangSys(w, script.defaultLangSys));
-        } else {
-            writer.addUShort(0);
-        }
-        
-        writer.addUShort(script.langSysRecords.length);
-        
-        const writeLangSysRecords = [];
-        script.langSysRecords.forEach(ls => {
-             writer.addTag(ls.tag);
-             writeLangSysRecords.push(writeSingleOffset(writer, start, (w) => writeLangSys(w, ls.langSys)));
-        });
-
-        if (writeDefaultLangSys) {
-            writeDefaultLangSys();
-        }
-
-        writeLangSysRecords.forEach(fn => fn());
-    }
-
-    function writeLangSys(writer, langSys) {
-        writer.addUShort(0);
-        writer.addUShort(langSys.requiredFeatureIndex !== undefined ? langSys.requiredFeatureIndex : (langSys.reqFeatureIndex !== undefined ? langSys.reqFeatureIndex : 0xffff));
-        writer.addUShort(langSys.featureIndexes.length);
-        langSys.featureIndexes.forEach(idx => writer.addUShort(idx));
-    }
-
-    function writeFeatureList(writer, features) {
-        const start = writer.getPointer();
-        writer.addUShort(features.length);
-        const writeFeatures = [];
-        features.forEach(f => {
-            writer.addTag(f.tag);
-            writeFeatures.push(writeSingleOffset(writer, start, (w) => writeFeatureTable(w, f.feature)));
-        });
-        writeFeatures.forEach(fn => fn());
-    }
-
-    function writeFeatureTable(writer, feature) {
-        writer.addUShort(feature.featureParams || 0);
-        writer.addUShort(feature.lookupListIndexes.length);
-        feature.lookupListIndexes.forEach(idx => writer.addUShort(idx));
-    }
-
-    
-
-    function writeCoverage(writer, coverage) {
-        if (coverage.format === 1) {
-            writer.addUShort(1);
-            writer.addUShort(coverage.glyphs.length);
-            coverage.glyphs.forEach(g => writer.addUShort(g));
-        } else if (coverage.format === 2) {
-            writer.addUShort(2);
-            writer.addUShort(coverage.ranges.length);
-            coverage.ranges.forEach(r => {
-                writer.addUShort(r.start);
-                writer.addUShort(r.end);
-                writer.addUShort(r.index);
-            });
-        } else {
-            throw new Error("Coverage Format " + coverage.format + " not implemented");
-        }
-    }
 
 
 
@@ -2009,7 +1579,7 @@
 
     function writeGSUBLookupList(writer, lookups) {
         const start = writer.getPointer();
-        const writeLookups = writeOffsetList(writer, start, lookups, writeGSUBLookupTable);
+        const writeLookups = WriterUtils.writeOffsetList(writer, start, lookups, writeGSUBLookupTable);
         writeLookups();
     }
 
@@ -2028,14 +1598,14 @@
         const start = writer.getPointer();
         writer.addUShort(lookup.lookupType);
         writer.addUShort(lookup.lookupFlag);
-        const writeSubtables = writeOffsetList(writer, start, lookup.subtables, GSUB_WRITERS[lookup.lookupType]);
+        const writeSubtables = WriterUtils.writeOffsetList(writer, start, lookup.subtables, GSUB_WRITERS[lookup.lookupType]);
         writeSubtables();
     }
 
     function writeGSUBLookupType1(writer, subtable) {
         const start = writer.getPointer();
         writer.addUShort(subtable.substFormat);
-        const writeCoverageTable = writeSingleOffset(writer, start, (w) => writeCoverage(w, subtable.coverage));
+        const writeCoverageTable = WriterUtils.writeSingleOffset(writer, start, (w) => WriterUtils.writeCoverage(w, subtable.coverage));
         if (subtable.substFormat === 1) {
             writer.addUShort(subtable.deltaGlyphId);
         } else if (subtable.substFormat === 2) {
@@ -2051,8 +1621,8 @@
         const start = writer.getPointer();
         writer.addUShort(1);
         
-        const writeCoverageTable = writeSingleOffset(writer, start, (w) => writeCoverage(w, subtable.coverage));
-        const writeSequences = writeOffsetList(writer, start, subtable.sequences, (w, seq) => {
+        const writeCoverageTable = WriterUtils.writeSingleOffset(writer, start, (w) => WriterUtils.writeCoverage(w, subtable.coverage));
+        const writeSequences = WriterUtils.writeOffsetList(writer, start, subtable.sequences, (w, seq) => {
             w.addUShort(seq.length);
             seq.forEach(id => w.addUShort(id));
         });
@@ -2065,8 +1635,8 @@
         const start = writer.getPointer();
         writer.addUShort(1);
         
-        const writeCoverageTable = writeSingleOffset(writer, start, (w) => writeCoverage(w, subtable.coverage));
-        const writeLigatureSets = writeOffsetList(writer, start, subtable.ligatureSets, writeGSUBDoubleOffsetLigatureSet);
+        const writeCoverageTable = WriterUtils.writeSingleOffset(writer, start, (w) => WriterUtils.writeCoverage(w, subtable.coverage));
+        const writeLigatureSets = WriterUtils.writeOffsetList(writer, start, subtable.ligatureSets, writeGSUBDoubleOffsetLigatureSet);
         
         writeLigatureSets();
         writeCoverageTable();
@@ -2074,7 +1644,7 @@
 
     function writeGSUBDoubleOffsetLigatureSet(writer, ligSet) {
         const setStart = writer.getPointer();
-        const writeLigs = writeOffsetList(writer, setStart, ligSet, (w, lig) => {
+        const writeLigs = WriterUtils.writeOffsetList(writer, setStart, ligSet, (w, lig) => {
             w.addUShort(lig.ligGlyph);
             w.addUShort(lig.components.length + 1);
             lig.components.forEach(id => w.addUShort(id));
@@ -2086,9 +1656,9 @@
         const start = writer.getPointer();
         writer.addUShort(1);
         
-        const writeCoverageTable = writeSingleOffset(writer, start, (w) => writeCoverage(w, subtable.coverage));
-        const writeBacktrack = writeOffsetList(writer, start, subtable.backtrackCoverages, writeCoverage);
-        const writeLookahead = writeOffsetList(writer, start, subtable.lookaheadCoverages, writeCoverage);
+        const writeCoverageTable = WriterUtils.writeSingleOffset(writer, start, (w) => WriterUtils.writeCoverage(w, subtable.coverage));
+        const writeBacktrack = WriterUtils.writeOffsetList(writer, start, subtable.backtrackCoverages, WriterUtils.writeCoverage);
+        const writeLookahead = WriterUtils.writeOffsetList(writer, start, subtable.lookaheadCoverages, WriterUtils.writeCoverage);
         
         writer.addUShort(subtable.substitutes.length);
         subtable.substitutes.forEach(id => writer.addUShort(id));
@@ -2098,118 +1668,13 @@
         writeLookahead();
     }
 
-    function writeGPOSLookupList(writer, lookups) {
-        const start = writer.getPointer();
-        const writeLookups = writeOffsetList(writer, start, lookups, writeGPOSLookupTable);
-        writeLookups();
-    }
-
-    function writeGPOSLookupTable(writer, lookup) {
-        if (lookup.rawBytes) {
-            writer.addBytes(lookup.rawBytes);
-            return;
-        }
-        const start = writer.getPointer();
-        writer.addUShort(lookup.lookupType);
-        writer.addUShort(lookup.lookupFlag);
-        const writeSubtables = writeOffsetList(writer, start, lookup.subtables, GPOS_WRITERS[lookup.lookupType]);
-        writeSubtables();
-    }
-
-    const GPOS_WRITERS = {
-        1: writeGPOSLookupType1,
-        8: writeGPOSLookupType8
-    };
-
-    function writeGPOSLookupType1(writer, subtable) {
-        const start = writer.getPointer();
-        writer.addUShort(subtable.posFormat);
-        const writeCoverageTable = writeSingleOffset(writer, start, (w) => writeCoverage(w, subtable.coverage));
-        writer.addUShort(subtable.valueFormat);
-        if (subtable.posFormat === 1) {
-            writeValueRecord(writer, subtable.valueFormat, subtable.valueRecord);
-        } else if (subtable.posFormat === 2) {
-            writer.addUShort(subtable.valueRecords.length);
-            subtable.valueRecords.forEach(vr => writeValueRecord(writer, subtable.valueFormat, vr));
-        } else {
-            throw new Error("Unsupported GPOS Lookup Type 1 Subtable Format " + subtable.posFormat);
-        }
-        writeCoverageTable();
-    }
-
-    function writeValueRecord(writer, format, record) {
-        if (format & 0x0001) writer.addShort(record.xPlacement || 0);
-        if (format & 0x0002) writer.addShort(record.yPlacement || 0);
-        if (format & 0x0004) writer.addShort(record.xAdvance || 0);
-        if (format & 0x0008) writer.addShort(record.yAdvance || 0);
-    }
-
-    function writeGPOSLookupType8(writer, subtable) {
-        const start = writer.getPointer();
-        writer.addUShort(3); // Format 3 (Coverage-based)
-        
-        const writeBacktrack = writeOffsetList(writer, start, subtable.backtrackCoverages, writeCoverage);
-        const writeInput = writeOffsetList(writer, start, subtable.inputCoverages, writeCoverage);
-        const writeLookahead = writeOffsetList(writer, start, subtable.lookaheadCoverages, writeCoverage);
-        
-        writer.addUShort(subtable.posLookupRecords.length);
-        subtable.posLookupRecords.forEach(r => {
-            writer.addUShort(r.sequenceIndex);
-            writer.addUShort(r.lookupListIndex);
-        });
-        
-        writeBacktrack();
-        writeInput();
-        writeLookahead();
-    }
-
-
-    function writeGPOSTable(scripts, features, lookups) {
-        const writer = new BinaryWriter();
-        writer.addULong(0x00010000); // Version 1.0
-        
-        const writeScripts = writeSingleOffset(writer, 0, (w) => writeScriptList(w, scripts));
-        const writeFeatures = writeSingleOffset(writer, 0, (w) => writeFeatureList(w, features));
-        const writeLookups = writeSingleOffset(writer, 0, (w) => writeGPOSLookupList(w, lookups));
-        
-        writeScripts();
-        writeFeatures();
-        writeLookups();
-        
-        return writer.getData();
-    }
-
-    function writeGPOS(lookups, glyphMap) {
-        const scripts = [{
-            tag: 'DFLT',
-            script: {
-                defaultLangSys: {
-                    requiredFeatureIndex: 0xffff,
-                    featureIndexes: [0]
-                },
-                langSysRecords: []
-            }
-        }];
-        
-        const features = [{
-            tag: 'test',
-            feature: {
-                featureParams: 0,
-                lookupListIndexes: [0]
-            }
-        }];
-        
-        const lookupList = Array.isArray(lookups) ? lookups : [lookups];
-        return writeGPOSTable(scripts, features, lookupList);
-    }
-
     function writeGSUBTable(scripts, features, lookups) {
-        const writer = new BinaryWriter();
+        const writer = new WriterUtils.BinaryWriter();
         writer.addULong(0x00010000); // Version 1.0
         
-        const writeScripts = writeSingleOffset(writer, 0, (w) => writeScriptList(w, scripts));
-        const writeFeatures = writeSingleOffset(writer, 0, (w) => writeFeatureList(w, features));
-        const writeLookups = writeSingleOffset(writer, 0, (w) => writeGSUBLookupList(w, lookups));
+        const writeScripts = WriterUtils.writeSingleOffset(writer, 0, (w) => WriterUtils.writeScriptList(w, scripts));
+        const writeFeatures = WriterUtils.writeSingleOffset(writer, 0, (w) => WriterUtils.writeFeatureList(w, features));
+        const writeLookups = WriterUtils.writeSingleOffset(writer, 0, (w) => writeGSUBLookupList(w, lookups));
         
         writeScripts();
         writeFeatures();
@@ -2246,8 +1711,8 @@
         patchFont: patchFont,
         patchFontAsync: patchFontAsync,
         writeGSUB: writeGSUB,
-        writeGPOS: writeGPOS,
-        isFontMonospaced: isFontMonospaced
+        writeGPOS: Monospace.writeGPOS,
+        isFontMonospaced: Monospace.isFontMonospaced
     };
 
 }));
