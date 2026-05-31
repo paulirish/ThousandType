@@ -44,7 +44,7 @@
   }
   .layout-grid {
     display: grid;
-    grid-template-columns: 1fr 1.2fr;
+    grid-template-columns: 1fr 1fr;
     gap: 20px;
     max-width: 1200px;
     margin: 0 auto;
@@ -63,14 +63,17 @@
     font-size: 16px;
     color: #555;
   }
-  .interactive-panel {
+  .dom-panel {
     grid-column: 1;
+    grid-row: 1;
   }
-  .results-panel {
+  .canvas-panel {
     grid-column: 2;
-    display: flex;
-    flex-direction: column;
-    gap: 20px;
+    grid-row: 1;
+  }
+  .interactive-panel {
+    grid-column: 1 / span 2;
+    grid-row: 2;
   }
   textarea {
     width: 100%;
@@ -110,17 +113,27 @@
     grid-column: 1 / span 2;
     margin-top: 20px;
   }
-  .bulk-row {
+  #bulk-results {
     display: grid;
-    grid-template-columns: 300px 1fr;
+    grid-template-columns: 1fr 1fr;
     gap: 15px;
-    align-items: center;
+  }
+  .bulk-row {
+    border: 1px solid #ddd;
+    border-radius: 6px;
     padding: 12px;
-    border-bottom: 1px solid #eee;
+    background: #fff;
+    display: flex;
+    flex-direction: column;
+    gap: 8px;
     font-size: 14px;
   }
-  .bulk-row:nth-child(even) {
-    background: #fafafa;
+  .font-info-container {
+    display: flex;
+    justify-content: space-between;
+    align-items: center;
+    border-bottom: 1px solid #eee;
+    padding-bottom: 8px;
   }
   .bulk-row .font-info {
     font-weight: 500;
@@ -177,25 +190,24 @@
 </header>
 
 <div class="layout-grid">
+  <div class="dom-panel panel">
+    <h3>DOM Measurement Verification</h3>
+    <div id="dom-verification-holder"></div>
+  </div>
+
+  <div class="canvas-panel panel">
+    <h3>Canvas 2D Render & Pixel Analysis</h3>
+    <div id="canvas-holder">
+      <canvas id="test-canvas" width="600" height="120"></canvas>
+    </div>
+    <pre id="canvas-log"></pre>
+  </div>
+
   <div class="interactive-panel panel">
     <h3>Interactive Test Area</h3>
     <article id="textarea-container" class="default">
       <textarea>123456789100010000123456</textarea>
     </article>
-  </div>
-
-  <div class="results-panel">
-    <div class="canvas-panel panel">
-      <h3>Canvas 2D Render & Pixel Analysis</h3>
-      <div id="canvas-holder">
-        <canvas id="test-canvas" width="600" height="120"></canvas>
-      </div>
-      <pre id="canvas-log"></pre>
-    </div>
-
-    <div class="dom-panel panel">
-      <div id="dom-verification-holder"></div>
-    </div>
   </div>
 </div>
 
@@ -505,7 +517,6 @@ async function runDOMVerification() {
   const featureLabel = feature === 'default' ? 'normal' : `"${feature}" 1`;
 
   resultsDiv.innerHTML = `
-    <h3 style="margin-top: 0;">DOM Measurement Verification (Non-Canvas)</h3>
     <p style="margin: 5px 0;">Testing string: <code>${testText}</code></p>
     <p style="margin: 5px 0;">Normal Width (normal): <strong>${widthNormal.toFixed(2)}px</strong></p>
     <p style="margin: 5px 0;">Active Width (${featureLabel}): <strong>${widthActive.toFixed(2)}px</strong></p>
@@ -529,46 +540,49 @@ async function runBulkTest() {
         
         resultsDiv.innerHTML = '';
 
-        // Add table headers
-        const header = document.createElement('div');
-        header.className = 'bulk-row';
-        header.style.fontWeight = 'bold';
-        header.style.borderBottom = '2px solid #ccc';
-        header.innerHTML = `
-            <div>Font Details</div>
-            <div>Comparison (123456789 )</div>
-        `;
-        resultsDiv.appendChild(header);
-
+        const cards = [];
         for (let i = 0; i < fonts.length; i++) {
             const f = fonts[i];
-            const row = document.createElement('div');
-            row.className = 'bulk-row';
+            const card = document.createElement('div');
+            card.className = 'bulk-row';
             
             const infoDiv = document.createElement('div');
             infoDiv.className = 'font-info-container';
             
             const fontNameDiv = document.createElement('div');
             fontNameDiv.className = 'font-info';
-            fontNameDiv.textContent = `${f.name} (fetching...)`;
+            fontNameDiv.textContent = `${f.name} (Pending)`;
             infoDiv.appendChild(fontNameDiv);
             
             const diffDiv = document.createElement('div');
             diffDiv.className = 'width-diff';
+            diffDiv.textContent = '';
             infoDiv.appendChild(diffDiv);
             
-            row.appendChild(infoDiv);
-            resultsDiv.appendChild(row);
+            card.appendChild(infoDiv);
+            
+            const comparisonGrid = document.createElement('div');
+            comparisonGrid.className = 'comparison-grid';
+            card.appendChild(comparisonGrid);
+            
+            resultsDiv.appendChild(card);
+            cards.push({ card, fontNameDiv, diffDiv, comparisonGrid, font: f, index: i });
+        }
 
-            // Yield execution
+        // Process cards asynchronously
+        for (const item of cards) {
+            const { card, fontNameDiv, diffDiv, comparisonGrid, font, index } = item;
+            
+            fontNameDiv.textContent = `${font.name} (fetching...)`;
             await (window.scheduler?.yield() || new Promise(resolve => setTimeout(resolve, 0)));
 
             try {
-                const fontRes = await fetch(f.path);
+                const fontRes = await fetch(font.path);
                 if (!fontRes.ok) throw new Error(`Fetch status ${fontRes.status}`);
                 const buffer = await fontRes.arrayBuffer();
 
-                fontNameDiv.textContent = `${f.name} (patching...)`;
+                fontNameDiv.textContent = `${font.name} (patching...)`;
+                await (window.scheduler?.yield() || new Promise(resolve => setTimeout(resolve, 0)));
 
                 const start = performance.now();
                 let patchedBuffer;
@@ -580,7 +594,7 @@ async function runBulkTest() {
                 }
                 const elapsed = performance.now() - start;
 
-                const familyOrig = `myFontOriginal_${i}`;
+                const familyOrig = `myFontOriginal_${index}`;
                 const origSpan = document.createElement('span');
                 origSpan.className = 'original-text';
                 origSpan.textContent = '123456789 ';
@@ -591,7 +605,7 @@ async function runBulkTest() {
                     document.fonts.add(faceOrig);
                     origSpan.style.fontFamily = `"${familyOrig}"`;
                 } catch (fontErr) {
-                    console.warn(`Failed to load original FontFace for ${f.name}:`, fontErr);
+                    console.warn(`Failed to load original FontFace for ${font.name}:`, fontErr);
                 }
 
                 const patchSpan = document.createElement('span');
@@ -600,7 +614,7 @@ async function runBulkTest() {
 
                 let patchLoaded = false;
                 if (!patchError) {
-                    const familyPatched = `myFont_${i}`;
+                    const familyPatched = `myFont_${index}`;
                     try {
                         const facePatched = new FontFace(familyPatched, patchedBuffer);
                         await facePatched.load();
@@ -608,22 +622,20 @@ async function runBulkTest() {
                         patchSpan.style.fontFamily = `"${familyPatched}"`;
                         patchLoaded = true;
                     } catch (fontErr) {
-                        console.warn(`Failed to load patched FontFace for ${f.name}:`, fontErr);
+                        console.warn(`Failed to load patched FontFace for ${font.name}:`, fontErr);
                         patchError = fontErr;
                     }
                 }
 
                 if (patchError) {
-                    fontNameDiv.innerHTML = `${f.name} <span style="color:red">(patch failed: ${patchError.message})</span>`;
+                    fontNameDiv.innerHTML = `${font.name} <span style="color:red">(patch failed: ${patchError.message})</span>`;
                     patchSpan.style.color = 'red';
                     patchSpan.textContent = 'N/A';
                 } else {
-                    fontNameDiv.textContent = `${f.name} (${elapsed.toFixed(0)}ms)`;
+                    fontNameDiv.textContent = `${font.name} (${elapsed.toFixed(0)}ms)`;
                 }
 
-                const comparisonGrid = document.createElement('div');
-                comparisonGrid.className = 'comparison-grid';
-                
+                comparisonGrid.innerHTML = '';
                 const labelBefore = document.createElement('span');
                 labelBefore.className = 'comparison-label';
                 labelBefore.textContent = 'Before';
@@ -637,11 +649,8 @@ async function runBulkTest() {
                 comparisonGrid.appendChild(labelAfter);
                 comparisonGrid.appendChild(patchSpan);
 
-                row.innerHTML = '';
-                row.appendChild(infoDiv);
-                row.appendChild(comparisonGrid);
-
                 if (patchLoaded) {
+                    await new Promise(resolve => requestAnimationFrame(resolve));
                     const widthOrig = origSpan.getBoundingClientRect().width;
                     const widthPatched = patchSpan.getBoundingClientRect().width;
                     const diff = widthPatched - widthOrig;
@@ -661,7 +670,8 @@ async function runBulkTest() {
                 }
 
             } catch (err) {
-                fontNameDiv.innerHTML = `${f.name} <span style="color:red">(error: ${err.message})</span>`;
+                fontNameDiv.innerHTML = `${font.name} <span style="color:red">(error: ${err.message})</span>`;
+                diffDiv.textContent = 'Diff: N/A';
             }
 
             // Yield execution

@@ -4,8 +4,8 @@ test('digit grouping infrastructure is present', async ({ page }) => {
   await page.goto('http://localhost:3001/test-harness.html');
   await page.waitForSelector('#dom-verification');
 
-  const verificationHeader = await page.locator('#dom-verification h3').innerText();
-  expect(verificationHeader).toBe('DOM Measurement Verification (Non-Canvas)');
+  const verificationHeader = await page.locator('.dom-panel h3').innerText();
+  expect(verificationHeader).toBe('DOM Measurement Verification');
 });
 
 test('calt (Underscores) option works and detects underscores', async ({ page }) => {
