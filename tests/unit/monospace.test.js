@@ -49,6 +49,10 @@ test('isFontMonospaced auto-detection and dynamic gap sizing', () => {
   assert.ok(droidSep3, 'thsp.sep3 glyph should exist in patched DroidSansMono');
   assert.strictEqual(droidSep3.advanceWidth, 0, 'DroidSansMono sep3 width should be 0');
 
+  const droidSep3Underscore = getGlyphByName(patchedDroidFont, 'thsp.sep3_underscore');
+  assert.ok(droidSep3Underscore, 'thsp.sep3_underscore glyph should exist in patched DroidSansMono');
+  assert.strictEqual(droidSep3Underscore.advanceWidth, 0, 'DroidSansMono sep3_underscore width should be 0');
+
   assert.ok(patchedDroidFont.tables.gpos, 'GPOS table should exist in patched DroidSansMono');
   const droidLookups = patchedDroidFont.tables.gpos.lookups;
   assert.strictEqual(droidLookups.length, 3, 'Should have 3 GPOS lookups');
@@ -66,6 +70,10 @@ test('isFontMonospaced auto-detection and dynamic gap sizing', () => {
   const sfMonoSep3 = getGlyphByName(patchedSfMonoFont, 'thsp.sep3');
   assert.ok(sfMonoSep3, 'thsp.sep3 glyph should exist in patched SF-Mono-Regular');
   assert.strictEqual(sfMonoSep3.advanceWidth, 0, 'SF-Mono-Regular sep3 width should be 0');
+
+  const sfMonoSep3Underscore = getGlyphByName(patchedSfMonoFont, 'thsp.sep3_underscore');
+  assert.ok(sfMonoSep3Underscore, 'thsp.sep3_underscore glyph should exist in patched SF-Mono-Regular');
+  assert.strictEqual(sfMonoSep3Underscore.advanceWidth, 0, 'SF-Mono-Regular sep3_underscore width should be 0');
 
   assert.ok(patchedSfMonoFont.tables.gpos, 'GPOS table should exist in patched SF-Mono-Regular');
   const sfMonoLookups = patchedSfMonoFont.tables.gpos.lookups;

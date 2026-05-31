@@ -278,7 +278,7 @@
             sepUnderscoreGlyph = new opentype.Glyph({
                 name: GLYPH_SEP_UNDERSCORE,
                 unicode: undefined,
-                advanceWidth: underscoreGlyph.advanceWidth,
+                advanceWidth: isFontMonospaced(font) ? 0 : underscoreGlyph.advanceWidth,
                 path: underscoreGlyph.path
             });
         } else {
@@ -1029,7 +1029,7 @@
         let underscoreWidth = gapSize;
         let underscoreLsb = 0;
         if (underscoreIndex !== 0 && underscoreIndex < numGlyphs) {
-            underscoreWidth = newHmtxView.getUint16(underscoreIndex * 4);
+            underscoreWidth = isFontMonospaced(font) ? gapSize : newHmtxView.getUint16(underscoreIndex * 4);
             underscoreLsb = newHmtxView.getInt16(underscoreIndex * 4 + 2);
         }
         newHmtxView.setUint16((numGlyphs + 2) * 4, underscoreWidth);
