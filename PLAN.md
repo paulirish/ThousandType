@@ -34,6 +34,8 @@ This document tracks planned improvements, roadmap phases, and known bugs.
   - Pre-populate all font names in the bulk results grid first so progress is visible.
 - [x] **Fix Bulk Test Width Diff Bug**:
   - Resolve issue where width diff was always showing as 0px in the new two-column grid layout due to CSS grid item stretching.
+- [x] **Parallelize Bulk Test via Web Workers**:
+  - Run font patching in a Web Worker pool of up to 8 workers and load/measure in parallel, reducing full bulk test execution time from >60s (timing out) to ~10-30s.
 - [x] **Code Simplification of `digitgrouper.js`**:
   - [x] Run Code Simplifier subagents to identify reuse, quality, and efficiency improvements.
   - [x] Review the synthesized proposal.
