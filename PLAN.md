@@ -27,6 +27,11 @@ This document tracks planned improvements, roadmap phases, and known bugs.
   - Implement a fix in `digitgrouper.js` to support these fonts in `patchTTFBinary`.
 - [x] **Improve Test Harness for Spacing/Kerning Checks**:
   - Refactor `test-harness.html` bulk test mode to stack Original and Patched text vertically (aligned character-by-character) instead of side-by-side.
+- [ ] **Improve Test Harness Layout & Bulk Test Grid**:
+  - Move DOM verification panel to top-left, Canvas 2D panel to top-right.
+  - Make Interactive Test Area a single column spanning full width below them.
+  - Refactor Bulk results container to display in two parallel columns.
+  - Pre-populate all font names in the bulk results grid first so progress is visible.
 
 ## Phase 3: Core Engine Robustness (Roadmap)
 - [ ] **Monospace / Terminal Grouping Support (Pinching)**:
