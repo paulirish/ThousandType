@@ -275,11 +275,32 @@
 
         let sepUnderscoreGlyph;
         if (underscoreGlyph && underscoreGlyph.index !== 0) {
+            let path = underscoreGlyph.path;
+            if (isFontMonospaced(font)) {
+                let zeroWidth = 300;
+                try {
+                    const zeroGlyph = font.charToGlyph('0');
+                    if (zeroGlyph && zeroGlyph.index !== 0) {
+                        zeroWidth = zeroGlyph.advanceWidth;
+                    }
+                } catch (e) {}
+                const visualGapSize = Math.round(zeroWidth / 3);
+                const scaleX = visualGapSize / underscoreGlyph.advanceWidth;
+                const scaledPath = clonePath(underscoreGlyph.path);
+                if (scaledPath.commands) {
+                    scaledPath.commands.forEach(cmd => {
+                        if (cmd.x !== undefined) cmd.x *= scaleX;
+                        if (cmd.x1 !== undefined) cmd.x1 *= scaleX;
+                        if (cmd.x2 !== undefined) cmd.x2 *= scaleX;
+                    });
+                }
+                path = scaledPath;
+            }
             sepUnderscoreGlyph = new opentype.Glyph({
                 name: GLYPH_SEP_UNDERSCORE,
                 unicode: undefined,
                 advanceWidth: isFontMonospaced(font) ? 0 : underscoreGlyph.advanceWidth,
-                path: underscoreGlyph.path
+                path: path
             });
         } else {
             sepUnderscoreGlyph = new opentype.Glyph({
@@ -1086,7 +1107,21 @@
         if (underscoreGlyfData.length % 2 !== 0) {
             pad = 1;
         }
-        const finalUnderscoreSize = underscoreGlyfData.length + pad;
+
+        const isMonospacedAndNotTerminal = isFontMonospaced(font) && !options.terminal;
+        let origUnderscoreWidth = 0;
+        let scaleX = 1.0;
+        if (isMonospacedAndNotTerminal && underscoreIndex !== 0 && underscoreIndex < numGlyphs) {
+            origUnderscoreWidth = newHmtxView.getUint16(underscoreIndex * 4);
+            scaleX = origUnderscoreWidth > 0 ? (visualGapSize / origUnderscoreWidth) : 1.0;
+        }
+
+        let finalUnderscoreSize;
+        if (isMonospacedAndNotTerminal) {
+            finalUnderscoreSize = 22;
+        } else {
+            finalUnderscoreSize = underscoreGlyfData.length + pad;
+        }
 
         const getGlyphHeader = (glyphIndex) => {
             let start, end;
@@ -1112,13 +1147,35 @@
         const shiftGlyphsSize = numShiftGlyphs * 18;
         const newGlyfData = new Uint8Array(glyfData.length + finalUnderscoreSize + shiftGlyphsSize);
         newGlyfData.set(glyfData, 0);
-        newGlyfData.set(underscoreGlyfData, glyfData.length);
-        if (pad > 0) {
-            newGlyfData[glyfData.length + underscoreGlyfData.length] = 0;
+
+        const newGlyfView = new DataView(newGlyfData.buffer, newGlyfData.byteOffset, newGlyfData.byteLength);
+        if (isMonospacedAndNotTerminal) {
+            const origHeader = getGlyphHeader(underscoreIndex) || {xMin: 0, yMin: 0, xMax: 0, yMax: 0};
+            const xMin = Math.round(origHeader.xMin * scaleX);
+            const yMin = origHeader.yMin;
+            const xMax = Math.round(origHeader.xMax * scaleX);
+            const yMax = origHeader.yMax;
+
+            const offset = glyfData.length;
+            newGlyfView.setInt16(offset, -1); // numberOfContours
+            newGlyfView.setInt16(offset + 2, xMin);
+            newGlyfView.setInt16(offset + 4, yMin);
+            newGlyfView.setInt16(offset + 6, xMax);
+            newGlyfView.setInt16(offset + 8, yMax);
+            newGlyfView.setUint16(offset + 10, 0x0043); // flags
+            newGlyfView.setUint16(offset + 12, underscoreIndex);
+            newGlyfView.setInt16(offset + 14, 0); // argument1
+            newGlyfView.setInt16(offset + 16, 0); // argument2
+            newGlyfView.setInt16(offset + 18, Math.round(scaleX * 16384)); // scaleX
+            newGlyfView.setInt16(offset + 20, 0x4000); // scaleY
+        } else {
+            newGlyfData.set(underscoreGlyfData, glyfData.length);
+            if (pad > 0) {
+                newGlyfData[glyfData.length + underscoreGlyfData.length] = 0;
+            }
         }
 
         let glyfWriteOffset = glyfData.length + finalUnderscoreSize;
-        const newGlyfView = new DataView(newGlyfData.buffer, newGlyfData.byteOffset, newGlyfData.byteLength);
         
         const shiftOffsets = [];
         let glyfCurrentOffset = glyfWriteOffset;
@@ -2088,13 +2145,8 @@
         const start = writer.getPointer();
         writer.addUShort(3); // Format 3 (Coverage-based)
         
-        writer.addUShort(subtable.backtrackCoverages.length);
         const writeBacktrack = writeOffsetList(writer, start, subtable.backtrackCoverages, writeCoverage);
-        
-        writer.addUShort(subtable.inputCoverages.length);
         const writeInput = writeOffsetList(writer, start, subtable.inputCoverages, writeCoverage);
-        
-        writer.addUShort(subtable.lookaheadCoverages.length);
         const writeLookahead = writeOffsetList(writer, start, subtable.lookaheadCoverages, writeCoverage);
         
         writer.addUShort(subtable.posLookupRecords.length);
@@ -2107,6 +2159,7 @@
         writeInput();
         writeLookahead();
     }
+
 
     function writeGPOSTable(scripts, features, lookups) {
         const writer = new BinaryWriter();
