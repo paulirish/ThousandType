@@ -41,7 +41,7 @@ This document tracks planned improvements, roadmap phases, and known bugs.
   - [x] Add `tests/unit/cff-patcher.test.js` (Verify structural changes in CFF/OTF fonts)
   - [x] Add `tests/unit/error-handling.test.js` (Sync WOFF2 throw, invalid tag lengths, no-digit fonts)
   - [x] Add `tests/unit/custom-options.test.js` (Verify disabling space/underscore grouping)
-  - [ ] Add `tests/unit/gsub-fallback.test.js` (Verify GSUB merge failure fallback path)
+  - [x] Add `tests/unit/gsub-fallback.test.js` (Verify GSUB merge failure fallback path)
   - [ ] Update `test-harness.html` to support options via query parameters
   - [ ] Add `tests/e2e/custom-features.spec.js` (Verify custom options in E2E harness)
 - [ ] **Implement Grizz Refactor Plan**:
@@ -49,22 +49,29 @@ This document tracks planned improvements, roadmap phases, and known bugs.
   - [ ] Optimize `BinaryWriter` allocations with pre-allocated TypedArray buffer
   - [ ] Modernize to ES Modules (drop UMD wrapper)
 - [ ] **Implement Monospace Detection**:
-  - [ ] Add `isFontMonospaced` programmatic check and integrate with layout engine fallback gap sizing
+  - [ ] Add `isFontMonospaced` programmatic check (checking "iIlW" glyph widths) and integrate with layout engine fallback gap sizing
 
-
-## Phase 3: Core Engine Robustness (Roadmap)
+## Phase 3: Core Engine Robustness & Monospace (Roadmap)
 - [ ] **Monospace / Terminal Grouping Support (Pinching)**:
-  - Implement horizontal "pinching" of digits for monospaced fonts to preserve the rigid grid.
-  - Create left- and right-shifted alternate glyphs dynamically in JS by translating outline vectors (`x` coordinates) while keeping `advanceWidth` unchanged.
-  - Implement GSUB lookups to swap standard digits with these pre-shifted alternates at grouping intervals.
+  - Implement dynamic monospace detection by checking `iIlW` glyph widths.
+  - Implement GPOS single positioning (xPlacement shifts) for browser-based monospace fonts to pinch digits without duplicating glyphs.
+  - Implement GSUB-based terminal mode: duplicate glyphs, apply horizontal translation transform matrices to digit outline contours, and swap them via contextual lookups to preserve character cell constraints in terminal emulators.
+- [ ] **Advanced Capture Rules**:
+  - Port hex number capture (`0x` prefix) with grouping by 4 (e.g. `0x1234_5678`).
+  - Port decimal point capture with grouping by 5 (e.g. `3.14159_26535`) and handle range collision avoidance (`1..10`).
+  - Port date avoidance (ignore 8-digit patterns matching `YYYYMMDD`).
 - [ ] **Expand Test Coverage**:
   - Add test cases for clashing feature options (e.g. both space and underscore on `calt`), WOFF2 decompression failure fallback, and GSUB v1.1 table merging.
 
 ## Phase 4: Chrome Extension Integration (Roadmap)
 - [ ] **Bundling**: Convert `digitgrouper.js` into a web-safe bundle compatible with Chrome Extensions (using esbuild/rollup).
-- [ ] **Request Interception**: Implement `chrome.declarativeNetRequest` background script to intercept and redirect font requests.
-- [ ] **Font Injection**:
+- [ ] **Request Interception & Dynamic Injection**:
+  - Implement `chrome.declarativeNetRequest` background script to intercept and redirect font requests.
   - Fetch intercepted font buffer.
   - Run `DigitGrouper.patchFontAsync()` in a Web Worker (for non-blocking UI).
   - Inject the patched font via CSS `@font-face` blob overrides.
+- [ ] **Generic Monospace Overriding**:
+  - Port CORS-safe stylesheet scanner to walk `document.styleSheets` and replace generic `monospace` keywords with the patched monospace font (e.g. `"Roboto Mono"`).
+  - Implement a `MutationObserver` on `<head>` to immediately scan and rewrite dynamically injected `<style>` or `<link>` elements.
 - [ ] **Caching**: Implement `IndexedDB` cache to store patched font buffers to avoid re-patching on page reload.
+
