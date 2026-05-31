@@ -163,7 +163,13 @@
     display: grid;
     grid-auto-flow: column;
     grid-template: 1fr / 1fr;
+
+    .comparison-label {
+        visibility: hidden;
+        width: 0;
+    }
   }
+  
   .comparison-label {
     font-family: sans-serif;
     font-size: 10px;
@@ -546,7 +552,7 @@ async function runBulkTest() {
         const response = await fetch('test_fonts/fonts.json');
         if (!response.ok) throw new Error("Failed to fetch fonts.json");
         const fonts = await response.json();
-        
+
         resultsDiv.innerHTML = '';
 
         const cards = [];
@@ -554,7 +560,7 @@ async function runBulkTest() {
             const f = fonts[i];
             const card = document.createElement('div');
             card.className = 'bulk-row';
-            
+
             const infoDiv = document.createElement('div');
             infoDiv.className = 'font-info-container';
             
@@ -562,18 +568,18 @@ async function runBulkTest() {
             fontNameDiv.className = 'font-info';
             fontNameDiv.textContent = `${f.name} (Pending)`;
             infoDiv.appendChild(fontNameDiv);
-            
+
             const diffDiv = document.createElement('div');
             diffDiv.className = 'width-diff';
             diffDiv.textContent = '';
             infoDiv.appendChild(diffDiv);
-            
+
             card.appendChild(infoDiv);
-            
+
             const comparisonGrid = document.createElement('div');
             comparisonGrid.className = 'comparison-grid';
             card.appendChild(comparisonGrid);
-            
+
             resultsDiv.appendChild(card);
             cards.push({ card, fontNameDiv, diffDiv, comparisonGrid, font: f, index: i });
         }
