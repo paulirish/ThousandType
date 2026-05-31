@@ -41,9 +41,16 @@ test('isFontMonospaced auto-detection and dynamic gap sizing', () => {
     return null;
   };
 
+  const getBBoxWidth = (glyph) => {
+    const bbox = glyph.getBoundingBox();
+    const xMin = bbox.x1 !== undefined ? bbox.x1 : bbox.xMin;
+    const xMax = bbox.x2 !== undefined ? bbox.x2 : bbox.xMax;
+    return xMax - xMin;
+  };
+
   // DroidSansMono patch test
   const droidZeroWidth = droidFont.charToGlyph('0').advanceWidth;
-  const patchedDroidBuffer = DigitGrouper.patchFont(droidArrayBuffer);
+  const patchedDroidBuffer = DigitGrouper.patchFont(droidBuffer.buffer.slice(droidBuffer.byteOffset, droidBuffer.byteOffset + droidBuffer.byteLength));
   const patchedDroidFont = opentype.parse(patchedDroidBuffer);
   const droidSep3 = getGlyphByName(patchedDroidFont, 'thsp.sep3');
   assert.ok(droidSep3, 'thsp.sep3 glyph should exist in patched DroidSansMono');
@@ -52,6 +59,19 @@ test('isFontMonospaced auto-detection and dynamic gap sizing', () => {
   const droidSep3Underscore = getGlyphByName(patchedDroidFont, 'thsp.sep3_underscore');
   assert.ok(droidSep3Underscore, 'thsp.sep3_underscore glyph should exist in patched DroidSansMono');
   assert.strictEqual(droidSep3Underscore.advanceWidth, 0, 'DroidSansMono sep3_underscore width should be 0');
+
+  // Assert scaled underscore separator (TTF/Binary path)
+  const origUnderscoreIndex = droidFont.charToGlyphIndex('_');
+  assert.strictEqual(droidSep3Underscore.numberOfContours, -1, 'patched sep3_underscore numberOfContours should be -1 (composite)');
+  assert.strictEqual(droidSep3Underscore.isComposite, true, 'patched sep3_underscore should be composite');
+  assert.strictEqual(droidSep3Underscore.components.length, 1, 'patched sep3_underscore should have 1 component');
+  assert.strictEqual(droidSep3Underscore.components[0].glyphIndex, origUnderscoreIndex, 'component glyphIndex should match original underscore');
+  const droidVisualGapSize = Math.round(droidZeroWidth / 3);
+  const expectedDroidScale = droidVisualGapSize / droidFont.charToGlyph('_').advanceWidth;
+  assert.ok(
+    Math.abs(droidSep3Underscore.components[0].xScale - expectedDroidScale) < (1 / 16384),
+    `xScale (${droidSep3Underscore.components[0].xScale}) should be close to expectedScale (${expectedDroidScale})`
+  );
 
   assert.ok(patchedDroidFont.tables.gpos, 'GPOS table should exist in patched DroidSansMono');
   const droidLookups = patchedDroidFont.tables.gpos.lookups;
@@ -65,7 +85,7 @@ test('isFontMonospaced auto-detection and dynamic gap sizing', () => {
 
   // SF-Mono-Regular patch test
   const sfMonoZeroWidth = sfMonoFont.charToGlyph('0').advanceWidth;
-  const patchedSfMonoBuffer = DigitGrouper.patchFont(sfMonoArrayBuffer);
+  const patchedSfMonoBuffer = DigitGrouper.patchFont(sfMonoBuffer.buffer.slice(sfMonoBuffer.byteOffset, sfMonoBuffer.byteOffset + sfMonoBuffer.byteLength));
   const patchedSfMonoFont = opentype.parse(patchedSfMonoBuffer);
   const sfMonoSep3 = getGlyphByName(patchedSfMonoFont, 'thsp.sep3');
   assert.ok(sfMonoSep3, 'thsp.sep3 glyph should exist in patched SF-Mono-Regular');
@@ -74,6 +94,18 @@ test('isFontMonospaced auto-detection and dynamic gap sizing', () => {
   const sfMonoSep3Underscore = getGlyphByName(patchedSfMonoFont, 'thsp.sep3_underscore');
   assert.ok(sfMonoSep3Underscore, 'thsp.sep3_underscore glyph should exist in patched SF-Mono-Regular');
   assert.strictEqual(sfMonoSep3Underscore.advanceWidth, 0, 'SF-Mono-Regular sep3_underscore width should be 0');
+
+  // Assert scaled underscore separator (CFF/OTF path)
+  const origSfUnderscore = sfMonoFont.charToGlyph('_');
+  const sfMonoVisualGapSize = Math.round(sfMonoZeroWidth / 3);
+  const expectedSfScale = sfMonoVisualGapSize / origSfUnderscore.advanceWidth;
+  const origBBoxWidth = getBBoxWidth(origSfUnderscore);
+  const patchedBBoxWidth = getBBoxWidth(sfMonoSep3Underscore);
+  const expectedBBoxWidth = origBBoxWidth * expectedSfScale;
+  assert.ok(
+    Math.abs(patchedBBoxWidth - expectedBBoxWidth) <= 2,
+    `BBox width (${patchedBBoxWidth}) should be close to expected (${expectedBBoxWidth})`
+  );
 
   assert.ok(patchedSfMonoFont.tables.gpos, 'GPOS table should exist in patched SF-Mono-Regular');
   const sfMonoLookups = patchedSfMonoFont.tables.gpos.lookups;
