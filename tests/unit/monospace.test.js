@@ -47,7 +47,17 @@ test('isFontMonospaced auto-detection and dynamic gap sizing', () => {
   const patchedDroidFont = opentype.parse(patchedDroidBuffer);
   const droidSep3 = getGlyphByName(patchedDroidFont, 'thsp.sep3');
   assert.ok(droidSep3, 'thsp.sep3 glyph should exist in patched DroidSansMono');
-  assert.strictEqual(droidSep3.advanceWidth, Math.round(droidZeroWidth / 3), 'DroidSansMono sep3 width should be zeroWidth / 3');
+  assert.strictEqual(droidSep3.advanceWidth, 0, 'DroidSansMono sep3 width should be 0');
+
+  assert.ok(patchedDroidFont.tables.gpos, 'GPOS table should exist in patched DroidSansMono');
+  const droidLookups = patchedDroidFont.tables.gpos.lookups;
+  assert.strictEqual(droidLookups.length, 3, 'Should have 3 GPOS lookups');
+  assert.strictEqual(droidLookups[0].lookupType, 1, 'Lookup 0 should be SinglePos');
+  const expectedDroidGap = Math.round(droidZeroWidth / 3);
+  assert.deepEqual(droidLookups[0].subtables[0].value, { xPlacement: expectedDroidGap }, 'Lookup 0 shift should be zeroWidth / 3');
+  assert.strictEqual(droidLookups[1].lookupType, 1, 'Lookup 1 should be SinglePos');
+  assert.deepEqual(droidLookups[1].subtables[0].value, { xPlacement: Math.round(expectedDroidGap / 2) }, 'Lookup 1 shift should be gap / 2');
+  assert.strictEqual(droidLookups[2].lookupType, 8, 'Lookup 2 should be Chaining Contextual');
 
   // SF-Mono-Regular patch test
   const sfMonoZeroWidth = sfMonoFont.charToGlyph('0').advanceWidth;
@@ -55,5 +65,15 @@ test('isFontMonospaced auto-detection and dynamic gap sizing', () => {
   const patchedSfMonoFont = opentype.parse(patchedSfMonoBuffer);
   const sfMonoSep3 = getGlyphByName(patchedSfMonoFont, 'thsp.sep3');
   assert.ok(sfMonoSep3, 'thsp.sep3 glyph should exist in patched SF-Mono-Regular');
-  assert.strictEqual(sfMonoSep3.advanceWidth, Math.round(sfMonoZeroWidth / 3), 'SF-Mono-Regular sep3 width should be zeroWidth / 3');
+  assert.strictEqual(sfMonoSep3.advanceWidth, 0, 'SF-Mono-Regular sep3 width should be 0');
+
+  assert.ok(patchedSfMonoFont.tables.gpos, 'GPOS table should exist in patched SF-Mono-Regular');
+  const sfMonoLookups = patchedSfMonoFont.tables.gpos.lookups;
+  assert.strictEqual(sfMonoLookups.length, 3, 'Should have 3 GPOS lookups');
+  assert.strictEqual(sfMonoLookups[0].lookupType, 1, 'Lookup 0 should be SinglePos');
+  const expectedSfGap = Math.round(sfMonoZeroWidth / 3);
+  assert.deepEqual(sfMonoLookups[0].subtables[0].value, { xPlacement: expectedSfGap }, 'Lookup 0 shift should be zeroWidth / 3');
+  assert.strictEqual(sfMonoLookups[1].lookupType, 1, 'Lookup 1 should be SinglePos');
+  assert.deepEqual(sfMonoLookups[1].subtables[0].value, { xPlacement: Math.round(expectedSfGap / 2) }, 'Lookup 1 shift should be gap / 2');
+  assert.strictEqual(sfMonoLookups[2].lookupType, 8, 'Lookup 2 should be Chaining Contextual');
 });

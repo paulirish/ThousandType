@@ -207,7 +207,7 @@
             // ignore
         }
         if (isFontMonospaced(font)) {
-            return Math.round(zeroWidth / 3);
+            return 0;
         } else {
             return Math.round(zeroWidth / 4);
         }
@@ -439,6 +439,202 @@
         }
     }
 
+    function buildDigitGroupingGPOSTable(font, glyphMap, originalGPOSLookupBlobs, gapSize, options = {}) {
+        const digitRegex = /^(zero|one|two|three|four|five|six|seven|eight|nine)(\.1)?(\.tnum)?(\.sc)?(\.soft)?$/i;
+        const digitGlyphs = Object.keys(glyphMap).filter(name => digitRegex.test(name));
+        const digitGlyphIds = digitGlyphs.map(name => glyphMap[name]).filter(id => id !== undefined && id !== -1);
+        if (digitGlyphIds.length === 0) {
+             return null;
+        }
+
+        const featuresConfig = Object.assign({
+            space: 'dgsp',
+            underscore: FEATURE_CALT
+        }, options.features);
+
+        let scripts = [];
+        let features = [];
+        let lookups = [];
+
+        if (font.tables.gpos) {
+            scripts = font.tables.gpos.scripts || [];
+            features = font.tables.gpos.features || [];
+            lookups = font.tables.gpos.lookups || [];
+            lookups.forEach((l, i) => {
+                if (originalGPOSLookupBlobs[i]) {
+                    l.rawBytes = originalGPOSLookupBlobs[i];
+                }
+            });
+        } else {
+            scripts = [{
+                tag: 'DFLT',
+                script: {
+                    defaultLangSys: { requiredFeatureIndex: 0xffff, featureIndexes: [] },
+                    langSysRecords: []
+                }
+            }];
+        }
+
+        const lookup1 = {
+            lookupType: 1,
+            lookupFlag: 0,
+            subtables: [{
+                posFormat: 1,
+                coverage: {
+                    format: 1,
+                    glyphs: digitGlyphIds
+                },
+                valueFormat: 1,
+                valueRecord: { xPlacement: gapSize }
+            }]
+        };
+
+        const lookup2 = {
+            lookupType: 1,
+            lookupFlag: 0,
+            subtables: [{
+                posFormat: 1,
+                coverage: {
+                    format: 1,
+                    glyphs: digitGlyphIds
+                },
+                valueFormat: 1,
+                valueRecord: { xPlacement: Math.round(gapSize / 2) }
+            }]
+        };
+
+        const l1Index = lookups.length;
+        lookups.push(lookup1);
+        const l2Index = lookups.length;
+        lookups.push(lookup2);
+
+        const sepIds = [];
+        if (glyphMap[GLYPH_SEP] !== undefined) sepIds.push(glyphMap[GLYPH_SEP]);
+        if (glyphMap[GLYPH_SEP_UNDERSCORE] !== undefined) sepIds.push(glyphMap[GLYPH_SEP_UNDERSCORE]);
+
+        if (sepIds.length === 0) {
+            return null;
+        }
+
+        const lookup3 = {
+            lookupType: 8,
+            lookupFlag: 0,
+            subtables: [{
+                backtrackCoverages: [
+                    { format: 1, glyphs: sepIds }
+                ],
+                inputCoverages: [
+                    { format: 1, glyphs: digitGlyphIds },
+                    { format: 1, glyphs: digitGlyphIds }
+                ],
+                lookaheadCoverages: [],
+                posLookupRecords: [
+                    { sequenceIndex: 0, lookupListIndex: l1Index },
+                    { sequenceIndex: 1, lookupListIndex: l2Index }
+                ]
+            }]
+        };
+
+        const l3Index = lookups.length;
+        lookups.push(lookup3);
+
+        const featureLookupsMap = {};
+
+        function addLookupsToFeature(tag, lookupIndices) {
+            if (!tag || typeof tag !== 'string') return;
+            if (tag.length !== 4) {
+                 throw new Error(`Invalid OpenType feature tag: "${tag}". Must be exactly 4 characters.`);
+            }
+            if (!featureLookupsMap[tag]) {
+                featureLookupsMap[tag] = [];
+            }
+            featureLookupsMap[tag].push(...lookupIndices);
+        }
+
+        if (featuresConfig.space) {
+            addLookupsToFeature(featuresConfig.space, [l3Index]);
+        }
+        if (featuresConfig.underscore) {
+            addLookupsToFeature(featuresConfig.underscore, [l3Index]);
+        }
+
+        const newlyCreatedFeatures = [];
+        for (const [tag, lookupIndices] of Object.entries(featureLookupsMap)) {
+            const matchingRecords = features.filter(f => f.tag === tag);
+            if (matchingRecords.length === 0) {
+                const record = { tag: tag, feature: { featureParams: 0, lookupListIndexes: [] } };
+                features.push(record);
+                matchingRecords.push(record);
+                newlyCreatedFeatures.push(record);
+            }
+            matchingRecords.forEach(record => {
+                lookupIndices.forEach(idx => {
+                    if (!record.feature.lookupListIndexes.includes(idx)) {
+                        record.feature.lookupListIndexes.push(idx);
+                    }
+                });
+            });
+        }
+
+        function addFeatureToAllScripts(scriptsList, featureIdx) {
+             scriptsList.forEach(s => {
+                if (s.script.defaultLangSys) {
+                    if (!s.script.defaultLangSys.featureIndexes.includes(featureIdx)) {
+                        s.script.defaultLangSys.featureIndexes.push(featureIdx);
+                    }
+                }
+                if (s.script.langSysRecords) {
+                      s.script.langSysRecords.forEach(ls => {
+                        if (!ls.langSys.featureIndexes.includes(featureIdx)) {
+                            ls.langSys.featureIndexes.push(featureIdx);
+                        }
+                      });
+                }
+            });
+        }
+
+        newlyCreatedFeatures.forEach(record => {
+             addFeatureToAllScripts(scripts, features.indexOf(record));
+        });
+
+        try {
+            return writeGPOSTable(scripts, features, lookups);
+        } catch (e) {
+            console.warn("Failed to merge existing GPOS. Overwriting with minimal GPOS.", e);
+            const cleanFeatures = [];
+            const cleanFeatureIndexes = [];
+            let featIdx = 0;
+
+            for (const [tag, lookupIndices] of Object.entries(featureLookupsMap)) {
+                cleanFeatures.push({
+                    tag: tag,
+                    feature: { featureParams: 0, lookupListIndexes: [] }
+                });
+                cleanFeatureIndexes.push(featIdx++);
+            }
+
+            const cleanScripts = [{
+                tag: 'DFLT',
+                script: {
+                    defaultLangSys: { requiredFeatureIndex: 0xffff, featureIndexes: cleanFeatureIndexes },
+                    langSysRecords: []
+                }
+            }];
+
+            const cleanLookups = [lookup1, lookup2, lookup3];
+            
+            cleanFeatures.forEach((cf, i) => {
+                cf.feature.lookupListIndexes = featureLookupsMap[cf.tag].map(idx => {
+                    if (idx === l1Index) return 0;
+                    if (idx === l2Index) return 1;
+                    if (idx === l3Index) return 2;
+                });
+            });
+
+            return writeGPOSTable(cleanScripts, cleanFeatures, cleanLookups);
+        }
+    }
+
     function serializeBaseFont(font) {
         const originalGpos = font.tables.gpos;
         const originalGsub = font.tables.gsub;
@@ -462,7 +658,7 @@
         return fontBuffer;
     }
 
-    function patchTTFBinary(arrayBuffer, font, gsubData, gapSize = 300) {
+    function patchTTFBinary(arrayBuffer, font, gsubData, gposData, gapSize = 300) {
         const view = new DataView(arrayBuffer);
         if (view.byteLength < 12) return null;
         const signature = view.getUint32(0);
@@ -673,15 +869,22 @@
         // Assemble
         const tags = [];
         let hasGsub = false;
+        let hasGpos = false;
         for (let i = 0; i < originalTables.length; i++) {
             const tag = originalTables[i].tag;
             tags.push(tag);
             if (tag === 'GSUB') {
                 hasGsub = true;
             }
+            if (tag === 'GPOS') {
+                hasGpos = true;
+            }
         }
         if (!hasGsub) {
             tags.push('GSUB');
+        }
+        if (gposData && !hasGpos) {
+            tags.push('GPOS');
         }
         tags.sort();
 
@@ -694,6 +897,7 @@
                 case 'glyf': return newGlyfData;
                 case 'post': return newPostData;
                 case 'GSUB': return gsubData;
+                case 'GPOS': return gposData || getTable('GPOS');
                 case 'head': return newHeadData;
                 default: {
                     const entry = tableMap[tag];
@@ -777,6 +981,7 @@
         const gposBytes = getTableData(arrayBuffer, 'GPOS');
         const gsubBuffer = getTableData(arrayBuffer, 'GSUB');
         const originalGSUBLookupBlobs = getLookupBlobs(gsubBuffer);
+        const originalGPOSLookupBlobs = getLookupBlobs(gposBytes);
 
         const gapSize = calculateGapSize(font);
         ensureCffGlyphNames(font);
@@ -806,9 +1011,22 @@
 
         const gsubData = buildDigitGroupingGSUBTable(font, glyphMap, originalGSUBLookupBlobs, options);
 
+        let finalGposBytes = gposBytes;
+        if (isFontMonospaced(font)) {
+            let zeroWidth = 300;
+            try {
+                const zeroGlyph = font.charToGlyph('0');
+                if (zeroGlyph && zeroGlyph.index !== 0) {
+                    zeroWidth = zeroGlyph.advanceWidth;
+                }
+            } catch (e) {}
+            const visualGapSize = Math.round(zeroWidth / 3);
+            finalGposBytes = buildDigitGroupingGPOSTable(font, glyphMap, originalGPOSLookupBlobs, visualGapSize, options);
+        }
+
         // Try binary patching first (only for TrueType)
         console.log('Attempting patchTTFBinary...');
-        const binaryPatched = patchTTFBinary(arrayBuffer, font, gsubData, gapSize);
+        const binaryPatched = patchTTFBinary(arrayBuffer, font, gsubData, finalGposBytes, gapSize);
         if (binaryPatched) {
             console.log('patchTTFBinary SUCCESS');
             return binaryPatched;
@@ -818,8 +1036,8 @@
         let fontBuffer = serializeBaseFont(font);
 
         fontBuffer = injectTable(fontBuffer, 'GSUB', gsubData);
-        if (gposBytes) {
-            fontBuffer = injectTable(fontBuffer, 'GPOS', gposBytes);
+        if (finalGposBytes) {
+            fontBuffer = injectTable(fontBuffer, 'GPOS', finalGposBytes);
         }
 
         return fontBuffer;
@@ -1446,6 +1664,115 @@
         writeLookahead();
     }
 
+    function writeGPOSLookupList(writer, lookups) {
+        const start = writer.getPointer();
+        const writeLookups = writeOffsetList(writer, start, lookups, writeGPOSLookupTable);
+        writeLookups();
+    }
+
+    function writeGPOSLookupTable(writer, lookup) {
+        if (lookup.rawBytes) {
+            writer.addBytes(lookup.rawBytes);
+            return;
+        }
+        const start = writer.getPointer();
+        writer.addUShort(lookup.lookupType);
+        writer.addUShort(lookup.lookupFlag);
+        const writeSubtables = writeOffsetList(writer, start, lookup.subtables, GPOS_WRITERS[lookup.lookupType]);
+        writeSubtables();
+    }
+
+    const GPOS_WRITERS = {
+        1: writeGPOSLookupType1,
+        8: writeGPOSLookupType8
+    };
+
+    function writeGPOSLookupType1(writer, subtable) {
+        const start = writer.getPointer();
+        writer.addUShort(subtable.posFormat);
+        const writeCoverageTable = writeSingleOffset(writer, start, (w) => writeCoverage(w, subtable.coverage));
+        writer.addUShort(subtable.valueFormat);
+        if (subtable.posFormat === 1) {
+            writeValueRecord(writer, subtable.valueFormat, subtable.valueRecord);
+        } else if (subtable.posFormat === 2) {
+            writer.addUShort(subtable.valueRecords.length);
+            subtable.valueRecords.forEach(vr => writeValueRecord(writer, subtable.valueFormat, vr));
+        } else {
+            throw new Error("Unsupported GPOS Lookup Type 1 Subtable Format " + subtable.posFormat);
+        }
+        writeCoverageTable();
+    }
+
+    function writeValueRecord(writer, format, record) {
+        if (format & 0x0001) writer.addShort(record.xPlacement || 0);
+        if (format & 0x0002) writer.addShort(record.yPlacement || 0);
+        if (format & 0x0004) writer.addShort(record.xAdvance || 0);
+        if (format & 0x0008) writer.addShort(record.yAdvance || 0);
+    }
+
+    function writeGPOSLookupType8(writer, subtable) {
+        const start = writer.getPointer();
+        writer.addUShort(3); // Format 3 (Coverage-based)
+        
+        writer.addUShort(subtable.backtrackCoverages.length);
+        const writeBacktrack = writeOffsetList(writer, start, subtable.backtrackCoverages, writeCoverage);
+        
+        writer.addUShort(subtable.inputCoverages.length);
+        const writeInput = writeOffsetList(writer, start, subtable.inputCoverages, writeCoverage);
+        
+        writer.addUShort(subtable.lookaheadCoverages.length);
+        const writeLookahead = writeOffsetList(writer, start, subtable.lookaheadCoverages, writeCoverage);
+        
+        writer.addUShort(subtable.posLookupRecords.length);
+        subtable.posLookupRecords.forEach(r => {
+            writer.addUShort(r.sequenceIndex);
+            writer.addUShort(r.lookupListIndex);
+        });
+        
+        writeBacktrack();
+        writeInput();
+        writeLookahead();
+    }
+
+    function writeGPOSTable(scripts, features, lookups) {
+        const writer = new BinaryWriter();
+        writer.addULong(0x00010000); // Version 1.0
+        
+        const writeScripts = writeSingleOffset(writer, 0, (w) => writeScriptList(w, scripts));
+        const writeFeatures = writeSingleOffset(writer, 0, (w) => writeFeatureList(w, features));
+        const writeLookups = writeSingleOffset(writer, 0, (w) => writeGPOSLookupList(w, lookups));
+        
+        writeScripts();
+        writeFeatures();
+        writeLookups();
+        
+        return writer.getData();
+    }
+
+    function writeGPOS(lookups, glyphMap) {
+        const scripts = [{
+            tag: 'DFLT',
+            script: {
+                defaultLangSys: {
+                    requiredFeatureIndex: 0xffff,
+                    featureIndexes: [0]
+                },
+                langSysRecords: []
+            }
+        }];
+        
+        const features = [{
+            tag: 'test',
+            feature: {
+                featureParams: 0,
+                lookupListIndexes: [0]
+            }
+        }];
+        
+        const lookupList = Array.isArray(lookups) ? lookups : [lookups];
+        return writeGPOSTable(scripts, features, lookupList);
+    }
+
     function writeGSUBTable(scripts, features, lookups) {
         const writer = new BinaryWriter();
         writer.addULong(0x00010000); // Version 1.0
@@ -1489,6 +1816,7 @@
         patchFont: patchFont,
         patchFontAsync: patchFontAsync,
         writeGSUB: writeGSUB,
+        writeGPOS: writeGPOS,
         isFontMonospaced: isFontMonospaced
     };
 
