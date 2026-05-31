@@ -58,7 +58,9 @@ This document tracks planned improvements, roadmap phases, and known bugs.
   - [x] Implement GSUB-based terminal mode: duplicate glyphs, apply horizontal translation transform matrices to digit outline contours, and swap them via contextual lookups to preserve character cell constraints in terminal emulators.
 - [x] **Fix monospace underscore separator width**:
   - Ensure `thsp.sep3_underscore` has zero advance width in patched monospace fonts (CFF and TTF).
-- [] **Advanced Capture Rules**:
+- [x] **Fix monospace underscore separator overlap (scale outline)**:
+  - Scale underscore outline horizontally to fit in the pinched gap (CFF path and TTF composite path).
+- [ ] **Advanced Capture Rules**:
   - SKIP THIS. ~Port hex number capture (`0x` prefix) with grouping by 4 (e.g. `0x1234_5678`).~
   - SKIP THIS ~Port decimal point capture with grouping by 5 (e.g. `3.14159_26535`) and handle range collision avoidance (`1..10`).~
   - Port date avoidance (ignore 8-digit patterns matching `YYYYMMDD`).
