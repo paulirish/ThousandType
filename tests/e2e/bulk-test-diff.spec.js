@@ -30,10 +30,11 @@ test('bulk test diffs are non-zero for patched fonts', async ({ page }) => {
   const diffText = await firstCardDiff.innerText();
   console.log('First card diff text:', diffText);
 
-  // We expect it to have a positive diff because we added spaces/underscores
+  // We expect it to have a positive width diff because we added spaces/underscores
   // and the test string is "123456789 " which should be grouped.
-  expect(diffText).not.toBe('Diff: 0px');
-  expect(diffText).not.toBe('Diff: 0.0px');
-  // It should also not be N/A if it succeeded
+  // It should also have 0px height difference.
+  expect(diffText).not.toContain('W: 0px');
+  expect(diffText).not.toContain('W: 0.0px');
+  expect(diffText).toContain('H: 0px');
   expect(diffText).not.toContain('N/A');
 });
