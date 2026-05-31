@@ -517,12 +517,15 @@ async function runDOMVerification() {
 
   const widthNormal = spanNormal.getBoundingClientRect().width;
   const widthActive = spanActive.getBoundingClientRect().width;
+  const heightNormal = spanNormal.getBoundingClientRect().height;
+  const heightActive = spanActive.getBoundingClientRect().height;
 
   const resultsDiv = document.createElement('div');
   resultsDiv.id = 'dom-verification';
 
   const diff = widthActive - widthNormal;
   const percent = widthNormal ? (diff / widthNormal * 100).toFixed(1) : 0;
+  const hDiff = heightActive - heightNormal;
   
   const featureLabel = feature === 'default' ? 'normal' : `"${feature}" 1`;
 
@@ -531,6 +534,7 @@ async function runDOMVerification() {
     <p style="margin: 5px 0;">Normal Width (normal): <strong>${widthNormal.toFixed(2)}px</strong></p>
     <p style="margin: 5px 0;">Active Width (${featureLabel}): <strong>${widthActive.toFixed(2)}px</strong></p>
     <p style="margin: 5px 0;">Width Diff: <strong style="color: ${diff !== 0 ? 'blue' : 'black'}">${diff.toFixed(2)}px (${percent}%)</strong></p>
+    <p style="margin: 5px 0;">Height Diff: <strong style="color: ${hDiff !== 0 ? 'red' : 'green'}">${hDiff.toFixed(2)}px</strong></p>
   `;
   holder.appendChild(resultsDiv);
 }
@@ -661,20 +665,23 @@ async function runBulkTest() {
 
                 if (patchLoaded) {
                     await new Promise(resolve => requestAnimationFrame(resolve));
-                    const widthOrig = origSpan.getBoundingClientRect().width;
-                    const widthPatched = patchSpan.getBoundingClientRect().width;
-                    const diff = widthPatched - widthOrig;
+                    const rectOrig = origSpan.getBoundingClientRect();
+                    const rectPatched = patchSpan.getBoundingClientRect();
+                    const wDiff = rectPatched.width - rectOrig.width;
+                    const hDiff = rectPatched.height - rectOrig.height;
 
-                    if (diff > 0) {
-                        diffDiv.style.color = 'blue';
-                        diffDiv.textContent = `Diff: +${diff.toFixed(1)}px`;
-                    } else if (diff < 0) {
-                        diffDiv.style.color = 'orange';
-                        diffDiv.textContent = `Diff: ${diff.toFixed(1)}px`;
+                    let diffText = `W: `;
+                    if (wDiff > 0) diffText += `+${wDiff.toFixed(1)}px`;
+                    else diffText += `${wDiff.toFixed(1)}px`;
+
+                    if (hDiff !== 0) {
+                        diffText += ` | H: ${hDiff > 0 ? '+' : ''}${hDiff.toFixed(1)}px`;
+                        diffDiv.style.color = 'red';
                     } else {
-                        diffDiv.style.color = 'gray';
-                        diffDiv.textContent = 'Diff: 0px';
+                        diffText += ` | H: 0px`;
+                        diffDiv.style.color = wDiff > 0 ? 'blue' : (wDiff < 0 ? 'orange' : 'gray');
                     }
+                    diffDiv.textContent = diffText;
                 } else {
                     diffDiv.textContent = 'Diff: N/A';
                 }
