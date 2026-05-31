@@ -32,6 +32,8 @@ This document tracks planned improvements, roadmap phases, and known bugs.
   - Make Interactive Test Area a single column spanning full width below them.
   - Refactor Bulk results container to display in two parallel columns.
   - Pre-populate all font names in the bulk results grid first so progress is visible.
+- [x] **Fix Bulk Test Width Diff Bug**:
+  - Resolve issue where width diff was always showing as 0px in the new two-column grid layout due to CSS grid item stretching.
 
 ## Phase 3: Core Engine Robustness (Roadmap)
 - [ ] **Monospace / Terminal Grouping Support (Pinching)**:
