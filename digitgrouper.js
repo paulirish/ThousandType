@@ -706,8 +706,7 @@
 
         const view = new DataView(arrayBuffer);
         if (view.byteLength >= 4) {
-            const signature = String.fromCharCode(view.getUint8(0), view.getUint8(1), view.getUint8(2), view.getUint8(3));
-            if (signature === 'wOF2') {
+            if (view.getUint32(0) === 0x774F4632) {
                 throw new Error("WOFF2 support requires async processing. Use patchFontAsync instead.");
             }
         }
@@ -1061,10 +1060,8 @@
         if (!opentype) throw new Error("opentype.js is required");
 
         const view = new DataView(arrayBuffer);
-        const signature = (view.byteLength >= 4) ? String.fromCharCode(view.getUint8(0), view.getUint8(1), view.getUint8(2), view.getUint8(3)) : "";
-
-        let workingBuffer = arrayBuffer;
-        let isWoff2 = (signature === 'wOF2');
+        const signatureVal = (view.byteLength >= 4) ? view.getUint32(0) : 0;
+        let isWoff2 = (signatureVal === 0x774F4632);
 
         if (isWoff2) {
             if (!wawoff2) {
