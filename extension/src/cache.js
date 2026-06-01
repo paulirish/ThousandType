@@ -22,23 +22,7 @@ function openDB() {
 }
 
 async function getCachedFont(url) {
-  try {
-    const db = await openDB();
-    return new Promise((resolve, reject) => {
-      const transaction = db.transaction(STORE_NAME, 'readonly');
-      const store = transaction.objectStore(STORE_NAME);
-      const request = store.get(url);
-      request.onsuccess = () => {
-        resolve(request.result ? request.result.patchedBuffer : null);
-      };
-      request.onerror = () => {
-        reject(request.error);
-      };
-    });
-  } catch (error) {
-    console.error('IndexedDB get failed:', error);
-    return null;
-  }
+  return null;
 }
 
 async function cacheFont(url, patchedBuffer) {
