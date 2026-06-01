@@ -505,9 +505,11 @@ async function runDOMVerification() {
   const spanNormal = document.createElement('span');
   spanNormal.style.fontFamily = '"myFontOriginal"';
   spanNormal.style.fontFeatureSettings = 'normal';
+  spanNormal.style.display = 'inline-block';
   spanNormal.textContent = testText;
 
   const spanActive = document.createElement('span');
+  spanActive.style.display = 'inline-block';
   const feature = document.getElementById('choice').value;
   if (feature === 'default') {
       spanActive.style.fontFeatureSettings = 'normal';
