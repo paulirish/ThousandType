@@ -10,7 +10,7 @@ window.addEventListener('message', (event) => {
 
   const { id, type, url, options } = event.data;
 
-  if (type === 'PATCH_FONT' || type === 'FETCH_CSS') {
+  if (type === 'PATCH_FONT' || type === 'FETCH_CSS' || type === 'GET_SW_LOGS') {
     // Forward the request to background.js
     chrome.runtime.sendMessage(event.data, (response) => {
       // Check for chrome runtime error (e.g. extension context invalidated)
@@ -28,9 +28,7 @@ window.addEventListener('message', (event) => {
         window.postMessage({
           source: 'ThousandType-Content',
           id,
-          success: true,
-          patchedBuffer: response.patchedBuffer,
-          cssText: response.cssText
+          ...response
         }, '*');
       } else {
         window.postMessage({

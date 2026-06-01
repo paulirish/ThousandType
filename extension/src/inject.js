@@ -39,6 +39,7 @@ const pendingRequests = new Map();
 
 function requestPatch(payload) {
   const id = Math.random().toString(36).substring(2);
+  console.log(`ThousandType: requestPatch called, id=${id}, url=${payload.url || ''}`);
   return new Promise((resolve, reject) => {
     pendingRequests.set(id, { resolve, reject });
     window.postMessage({
@@ -52,6 +53,7 @@ function requestPatch(payload) {
 
 function requestFetchCSS(url) {
   const id = Math.random().toString(36).substring(2);
+  console.log(`ThousandType: requestFetchCSS called, id=${id}, url=${url}`);
   return new Promise((resolve, reject) => {
     pendingRequests.set(id, { resolve, reject });
     window.postMessage({
@@ -67,20 +69,31 @@ window.addEventListener('message', (event) => {
   if (event.source !== window || !event.data || event.data.source !== 'ThousandType-Content') {
     return;
   }
-  const { id, success, patchedBuffer, cssText, error } = event.data;
+  const { id, success, patchedBuffer, cssText, error, logs } = event.data;
+  console.log(`ThousandType: Received response from content script, id=${id}, success=${success}`);
   const pending = pendingRequests.get(id);
   if (pending) {
     pendingRequests.delete(id);
     if (success) {
       if (patchedBuffer !== undefined) {
+        console.log(`ThousandType: Patch response success, id=${id}, buffer size=${patchedBuffer.length}`);
         // Decode base64 to ArrayBuffer
         pending.resolve(base64ToArrayBuffer(patchedBuffer));
-      } else {
+      } else if (cssText !== undefined) {
+        console.log(`ThousandType: CSS response success, id=${id}, content length=${cssText.length}`);
         pending.resolve(cssText);
+      } else if (logs !== undefined) {
+        console.log(`ThousandType: Logs response success, id=${id}, count=${logs.length}`);
+        pending.resolve(logs);
+      } else {
+        pending.resolve(event.data);
       }
     } else {
+      console.warn(`ThousandType: Response error, id=${id}, error=${error}`);
       pending.reject(new Error(error));
     }
+  } else {
+    console.warn(`ThousandType: Received response for unknown id=${id}`);
   }
 });
 
@@ -287,9 +300,12 @@ async function processCSS(cssText, stylesheetUrl) {
   const fontFaceRegex = /@font-face\s*\{([^}]+)\}/gi;
   let match;
   const promises = [];
+  let foundCount = 0;
 
   while ((match = fontFaceRegex.exec(cssText)) !== null) {
+    foundCount++;
     const blockContent = match[1];
+    console.log(`ThousandType: Found @font-face block #${foundCount}:`, blockContent.trim().substring(0, 100) + '...');
     promises.push((async () => {
       const srcRegex = /(src\s*:\s*)([^;]+)/i;
       const srcMatch = blockContent.match(srcRegex);
@@ -297,10 +313,13 @@ async function processCSS(cssText, stylesheetUrl) {
         const prefix = srcMatch[1];
         const srcVal = srcMatch[2];
         try {
+          console.log(`ThousandType: Patching src string for block #${foundCount}:`, srcVal);
           const patchedSrcVal = await patchSrcString(srcVal, stylesheetUrl);
+          console.log(`ThousandType: Patched src string for block #${foundCount} to:`, patchedSrcVal.substring(0, 100) + '...');
           const newBlockContent = blockContent.replace(srcRegex, `$1${patchedSrcVal}`);
           return `@font-face {${newBlockContent}}`;
         } catch (err) {
+          console.warn(`ThousandType: processCSS error patching block #${foundCount}:`, err);
           return null;
         }
       }
@@ -308,6 +327,7 @@ async function processCSS(cssText, stylesheetUrl) {
     })());
   }
 
+  console.log(`ThousandType: Total @font-face blocks found: ${foundCount}`);
   const results = await Promise.all(promises);
   return results.filter(Boolean).join('\n');
 }
@@ -326,6 +346,8 @@ async function processStylesheet(sheet) {
   const href = sheet.href;
   const ownerNode = sheet.ownerNode;
 
+  console.log('ThousandType: processStylesheet checking:', href || (ownerNode ? `inline style#${ownerNode.id || ''}` : 'unknown'));
+
   if (ownerNode && ownerNode.id === 'thousandtype-overrides') {
     return;
   }
@@ -342,6 +364,7 @@ async function processStylesheet(sheet) {
       try {
         cssText = Array.from(sheet.cssRules).map(r => r.cssText).join('\n');
       } catch (corsError) {
+        console.log('ThousandType: CORS restriction on stylesheet, fetching via background:', href);
         // Cross-origin CSS
         cssText = await requestFetchCSS(href);
       }
@@ -350,9 +373,13 @@ async function processStylesheet(sheet) {
     }
 
     if (cssText) {
+      console.log('ThousandType: CSS content extracted, length:', cssText.length);
       const overrides = await processCSS(cssText, href || document.baseURI);
       if (overrides) {
+        console.log('ThousandType: Injecting overrides, length:', overrides.length);
         injectOverrides(overrides);
+      } else {
+        console.log('ThousandType: No font overrides generated for stylesheet');
       }
     }
   } catch (err) {
@@ -425,3 +452,19 @@ async function processCSSAsync(cssText, baseUrl) {
     console.warn('ThousandType: Failed to process dynamic CSS:', err);
   }
 }
+
+window.__getThousandTypeSWLogs = function() {
+  const id = Math.random().toString(36).substring(2);
+  console.log(`ThousandType: Requesting SW logs, id=${id}`);
+  return new Promise((resolve, reject) => {
+    pendingRequests.set(id, {
+      resolve: (logs) => resolve(logs),
+      reject
+    });
+    window.postMessage({
+      source: 'ThousandType-Inject',
+      id,
+      type: 'GET_SW_LOGS'
+    }, '*');
+  });
+};
