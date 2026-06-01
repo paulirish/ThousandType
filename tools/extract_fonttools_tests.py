@@ -100,7 +100,7 @@ for filename, test_data in tests.items():
     print(f"Compiling {test_data['test_name']}...")
     try:
         hex_output = compile_fea(test_data['fea'])
-        
+
         # Prepare JSON output
         json_data = {
             "test_name": test_data["test_name"],
@@ -108,7 +108,7 @@ for filename, test_data in tests.items():
             "input_rules": test_data["input_rules"],
             "expected_binary_hex": hex_output
         }
-        
+
         output_path = os.path.join(output_dir, f"{filename}.json")
         with open(output_path, 'w') as f:
             json.dump(json_data, f, indent=2)

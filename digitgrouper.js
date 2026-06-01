@@ -416,7 +416,7 @@
 
         const C = [GLYPH_CAPTURE];
         const I = [GLYPH_IGNORE_CAPTURE];
-        
+
         const makeAvoidRule = (backtrack, lookahead, substituteTo) => ({
             backtrack,
             lookahead,
@@ -990,7 +990,7 @@
         }
 
         let glyfWriteOffset = glyfData.length + finalUnderscoreSize;
-        
+
         const shiftOffsets = [];
         let glyfCurrentOffset = glyfWriteOffset;
 
@@ -1001,7 +1001,7 @@
                     const header = getGlyphHeader(origIndex) || { xMin: 0, yMin: 0, xMax: 0, yMax: 0 };
                     shiftsList.forEach(shift => {
                         shiftOffsets.push(glyfCurrentOffset);
-                        
+
                         newGlyfView.setInt16(glyfCurrentOffset, -1); // numberOfContours
                         newGlyfView.setInt16(glyfCurrentOffset + 2, header.xMin + shift.dx);
                         newGlyfView.setInt16(glyfCurrentOffset + 4, header.yMin);
@@ -1011,7 +1011,7 @@
                         newGlyfView.setUint16(glyfCurrentOffset + 12, origIndex);
                         newGlyfView.setInt16(glyfCurrentOffset + 14, shift.dx); // argument1 (dx)
                         newGlyfView.setInt16(glyfCurrentOffset + 16, 0); // argument2 (dy)
-                        
+
                         glyfCurrentOffset += 18;
                     });
                 }
@@ -1028,7 +1028,7 @@
             newLocaView.setUint16((numGlyphs + 2) * 2, glyfData.length / 2);
             newLocaView.setUint16((numGlyphs + 3) * 2, (glyfData.length + finalUnderscoreSize) / 2);
             newLocaView.setUint16((numGlyphs + 4) * 2, (glyfData.length + finalUnderscoreSize) / 2);
-            
+
             if (options.terminal) {
                 shiftOffsets.forEach((offset, idx) => {
                     newLocaView.setUint16((numGlyphs + 4 + idx) * 2, offset / 2);
@@ -1045,7 +1045,7 @@
             newLocaView.setUint32((numGlyphs + 2) * 4, glyfData.length);
             newLocaView.setUint32((numGlyphs + 3) * 4, glyfData.length + finalUnderscoreSize);
             newLocaView.setUint32((numGlyphs + 4) * 4, glyfData.length + finalUnderscoreSize);
-            
+
             if (options.terminal) {
                 shiftOffsets.forEach((offset, idx) => {
                     newLocaView.setUint32((numGlyphs + 4 + idx) * 4, offset);
@@ -1094,9 +1094,9 @@
             const newPostView = new DataView(newPostData.buffer, newPostData.byteOffset, newPostData.byteLength);
             newPostData.set(postData.subarray(0, 32), 0);
             newPostView.setUint16(32, newNumberOfGlyphs);
-            
+
             newPostData.set(postData.subarray(34, 34 + numberOfGlyphs * 2), 34);
-            
+
             for (let i = 0; i < 4 + numShiftGlyphs; i++) {
                 newPostView.setUint16(34 + numberOfGlyphs * 2 + i * 2, nextCustomIndex + i);
             }
@@ -1490,9 +1490,9 @@
                 break;
             }
         }
-        
+
         const coverageGlyphs = mappings.map(m => m.inputId);
-        
+
         let subtable;
         if (isFormat1) {
             subtable = {
@@ -1712,13 +1712,13 @@
     function writeGSUBLookupType2(writer, subtable) {
         const start = writer.getPointer();
         writer.addUShort(1);
-        
+
         const writeCoverageTable = WriterUtils.writeSingleOffset(writer, start, (w) => WriterUtils.writeCoverage(w, subtable.coverage));
         const writeSequences = WriterUtils.writeOffsetList(writer, start, subtable.sequences, (w, seq) => {
             w.addUShort(seq.length);
             seq.forEach(id => w.addUShort(id));
         });
-        
+
         writeCoverageTable();
         writeSequences();
     }
@@ -1726,10 +1726,10 @@
     function writeGSUBLookupType4(writer, subtable) {
         const start = writer.getPointer();
         writer.addUShort(1);
-        
+
         const writeCoverageTable = WriterUtils.writeSingleOffset(writer, start, (w) => WriterUtils.writeCoverage(w, subtable.coverage));
         const writeLigatureSets = WriterUtils.writeOffsetList(writer, start, subtable.ligatureSets, writeGSUBDoubleOffsetLigatureSet);
-        
+
         writeLigatureSets();
         writeCoverageTable();
     }
@@ -1747,14 +1747,14 @@
     function writeGSUBLookupType8(writer, subtable) {
         const start = writer.getPointer();
         writer.addUShort(1);
-        
+
         const writeCoverageTable = WriterUtils.writeSingleOffset(writer, start, (w) => WriterUtils.writeCoverage(w, subtable.coverage));
         const writeBacktrack = WriterUtils.writeOffsetList(writer, start, subtable.backtrackCoverages, WriterUtils.writeCoverage);
         const writeLookahead = WriterUtils.writeOffsetList(writer, start, subtable.lookaheadCoverages, WriterUtils.writeCoverage);
-        
+
         writer.addUShort(subtable.substitutes.length);
         subtable.substitutes.forEach(id => writer.addUShort(id));
-        
+
         writeCoverageTable();
         writeBacktrack();
         writeLookahead();
@@ -1763,15 +1763,15 @@
     function writeGSUBTable(scripts, features, lookups) {
         const writer = new WriterUtils.BinaryWriter();
         writer.addULong(0x00010000); // Version 1.0
-        
+
         const writeScripts = WriterUtils.writeSingleOffset(writer, 0, (w) => WriterUtils.writeScriptList(w, scripts));
         const writeFeatures = WriterUtils.writeSingleOffset(writer, 0, (w) => WriterUtils.writeFeatureList(w, features));
         const writeLookups = WriterUtils.writeSingleOffset(writer, 0, (w) => writeGSUBLookupList(w, lookups));
-        
+
         writeScripts();
         writeFeatures();
         writeLookups();
-        
+
         return writer.getData();
     }
 
@@ -1786,7 +1786,7 @@
                 langSysRecords: []
             }
         }];
-        
+
         const features = [{
             tag: 'test',
             feature: {
@@ -1794,7 +1794,7 @@
                 lookupListIndexes: [0]
             }
         }];
-        
+
         const lookupTable = buildGSUBLookup(lookupType, rules, glyphMap);
         return writeGSUBTable(scripts, features, [lookupTable]);
     }

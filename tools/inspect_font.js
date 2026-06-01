@@ -60,7 +60,7 @@ async function inspectFont(fontPath) {
   console.log(`File size: ${fileBuffer.length} bytes`);
 
   let arrayBuffer = fileBuffer.buffer.slice(fileBuffer.byteOffset, fileBuffer.byteOffset + fileBuffer.byteLength);
-  
+
   const view = new DataView(arrayBuffer);
   const signatureVal = view.byteLength >= 4 ? view.getUint32(0) : 0;
   const isWoff2 = (signatureVal === 0x774F4632);
@@ -106,9 +106,9 @@ async function inspectFont(fontPath) {
   console.log('\n--- SFNT Header ---');
   console.log(`SFNT Version:  ${versionStr}`);
   console.log(`numTables:     ${numTables}`);
-  
+
   let headerValid = true;
-  
+
   if (searchRange !== expectedSearchRange) {
     console.log(`searchRange:   ${searchRange} (WARNING: Expected ${expectedSearchRange})`);
     headerValid = false;
