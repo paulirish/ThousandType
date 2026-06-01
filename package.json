@@ -4,8 +4,9 @@
   "description": "",
   "main": "index.js",
   "scripts": {
+    "build:extension": "node extension/build.js",
     "test": "node --test tests/unit/*.test.js",
-    "test:playwright": "playwright test"
+    "test:playwright": "pnpm run build:extension && playwright test"
   },
   "repository": {
     "type": "git",
@@ -24,6 +25,7 @@
     "wawoff2": "^2.0.1"
   },
   "devDependencies": {
-    "@playwright/test": "^1.60.0"
+    "@playwright/test": "^1.60.0",
+    "esbuild": "^0.28.0"
   }
 }

@@ -20,7 +20,7 @@ This document tracks planned improvements, roadmap phases, and known bugs.
   - Consolidate Playwright E2E tests under `tests/e2e/`, moving specs (`font-features.spec.js`, `new-york.spec.js`, `sf-pro.spec.js`) and sharing standard page console/error handlers to avoid duplicated setup.
   - Simplify package.json scripts to have clean `pnpm test` and `pnpm test:e2e` separation.
 
-## Phase 2: Roboto Family Patching & Spacing Diagnostics (Current)
+## Phase 2: Roboto Family Patching & Spacing Diagnostics (Completed)
 - [x] **Fix Roboto Fonts Grouping/Size Bug**:
   - Investigate why Roboto family fonts (`Roboto-Black.ttf` through `Roboto-ThinItalic.ttf`) fail binary patching and shrink (falling back to CFF path).
   - Write unit tests in `tests/unit/roboto.test.js` to reproduce.
@@ -39,21 +39,21 @@ This document tracks planned improvements, roadmap phases, and known bugs.
 - [x] **Code Simplification of `digitgrouper.js`**:
   - [x] Run Code Simplifier subagents to identify reuse, quality, and efficiency improvements.
   - [x] Review the synthesized proposal.
-- [ ] **Implement Test Coverage Upgrades**:
+- [x] **Implement Test Coverage Upgrades**:
   - [x] Add `tests/unit/cff-patcher.test.js` (Verify structural changes in CFF/OTF fonts)
   - [x] Add `tests/unit/error-handling.test.js` (Sync WOFF2 throw, invalid tag lengths, no-digit fonts)
   - [x] Add `tests/unit/custom-options.test.js` (Verify disabling space/underscore grouping)
   - [x] Add `tests/unit/gsub-fallback.test.js` (Verify GSUB merge failure fallback path)
   - [x] Update `test-harness.html` to support options via query parameters
   - [x] Add `tests/e2e/custom-features.spec.js` (Verify custom options in E2E harness)
-- [ ] **Implement Grizz Refactor Plan**:
-  - [ ] Eliminate prototype pollution of `opentype.Font.prototype.toTables`
-  - [ ] Optimize `BinaryWriter` allocations with pre-allocated TypedArray buffer
-  - [ ] Modernize to ES Modules (drop UMD wrapper)
+- [x] **Implement Grizz Refactor Plan**:
+  - [x] Eliminate prototype pollution of `opentype.Font.prototype.toTables`
+  - [x] Optimize `BinaryWriter` allocations with pre-allocated TypedArray buffer
+  - [x] Modernize to ES Modules (drop UMD wrapper)
 - [x] **Implement Monospace Detection**:
   - [x] Add `isFontMonospaced` programmatic check (checking "iIlW" glyph widths) and integrate with layout engine fallback gap sizing
 
-## Phase 3: Core Engine Robustness & Monospace (Roadmap)
+## Phase 3: Core Engine Robustness & Monospace (Completed)
 - [x] **Monospace / Terminal Grouping Support (Pinching)**:
   - [x] Implement dynamic monospace detection by checking `iIlW` glyph widths.
   - [x] Implement GPOS single positioning (xPlacement shifts) for browser-based monospace fonts to pinch digits without duplicating glyphs.
@@ -64,23 +64,20 @@ This document tracks planned improvements, roadmap phases, and known bugs.
   - Scale underscore outline horizontally to fit in the pinched gap (CFF path and TTF composite path).
 - [x] **Refactor: Split Monospace Logic into separate file (`monospace.js`)**:
   - Extract GPOS compiler and monospace layout helpers to `monospace.js`.
-- [ ] **Advanced Capture Rules**:
-
-  - SKIP THIS. ~Port hex number capture (`0x` prefix) with grouping by 4 (e.g. `0x1234_5678`).~
-  - SKIP THIS ~Port decimal point capture with grouping by 5 (e.g. `3.14159_26535`) and handle range collision avoidance (`1..10`).~
-  - [x] **Port date avoidance (ignore 8-digit patterns matching `YYYYMMDD`)**
-- [ ] **Expand Test Coverage**:
+- [x] **Port date avoidance (ignore 8-digit patterns matching `YYYYMMDD`)**
+- [x] **Expand Test Coverage**:
   - Add test cases for clashing feature options (e.g. both space and underscore on `calt`), WOFF2 decompression failure fallback, and GSUB v1.1 table merging.
 
-## Phase 4: Chrome Extension Integration (Roadmap)
-- [ ] **Bundling**: Convert `digitgrouper.js` into a web-safe bundle compatible with Chrome Extensions (using esbuild/rollup).
-- [ ] **Request Interception & Dynamic Injection**:
-  - Implement `chrome.declarativeNetRequest` background script to intercept and redirect font requests.
-  - Fetch intercepted font buffer.
-  - Run `DigitGrouper.patchFontAsync()` in a Web Worker (for non-blocking UI).
-  - Inject the patched font via CSS `@font-face` blob overrides.
-- [ ] **Generic Monospace Overriding**:
-  - Port CORS-safe stylesheet scanner to walk `document.styleSheets` and replace generic `monospace` keywords with the patched monospace font (e.g. `"Roboto Mono"`).
-  - Implement a `MutationObserver` on `<head>` to immediately scan and rewrite dynamically injected `<style>` or `<link>` elements.
-- [ ] **Caching**: Implement `IndexedDB` cache to store patched font buffers to avoid re-patching on page reload.
+## Phase 4: Chrome Extension Integration (Completed)
+- [x] **Bundling**: Convert `digitgrouper.js` and `monospace.js` into a web-safe bundle compatible with Chrome Extensions (using esbuild).
+- [x] **Content Script Injection (Page-level interception)**:
+  - [x] Inject a content script at `document_start`.
+  - [x] Monkeypatch `window.FontFace` API to intercept programmatic font loading, fetch and patch them via background script messaging.
+  - [x] Scan `document.styleSheets` for `@font-face` rules, fetch original fonts via background script, patch them, and rewrite CSS rules using Blob URLs.
+  - [x] Implement `MutationObserver` on `<head>` to detect newly injected stylesheets.
+  - [x] Monkeypatch `CSSStyleSheet.prototype.insertRule`/`replace`/`replaceSync` to capture dynamically added rules.
+- [x] **Background Script**:
+  - [x] Handle messages from content script to fetch original fonts (CORS bypass).
+  - [x] Patch fonts using the bundled `DigitGrouper` and return them as data/blob URLs or ArrayBuffers.
+- [x] **Caching**: Implement URL-based caching using `IndexedDB` in the extension's background script to store patched font buffers, avoiding re-patching on every page load.
 

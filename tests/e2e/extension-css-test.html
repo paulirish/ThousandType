@@ -1,0 +1,39 @@
+<!DOCTYPE html>
+<html lang="en">
+<head>
+  <meta charset="UTF-8">
+  <title>Extension CSS Overriding Test</title>
+  <style>
+    @font-face {
+      font-family: 'TestCSSFont';
+      src: url('../../test_fonts/srcfonts/Roboto-Black.ttf') format('truetype');
+    }
+    .text-normal {
+      font-family: 'TestCSSFont';
+      font-size: 32px;
+      font-feature-settings: "calt" 0;
+      display: inline-block;
+    }
+    .text-grouped {
+      font-family: 'TestCSSFont';
+      font-size: 32px;
+      font-feature-settings: "dgsp" 1;
+      display: inline-block;
+    }
+  </style>
+</head>
+<body>
+  <div id="normal" class="text-normal">123456789 </div>
+  <br>
+  <div id="grouped" class="text-grouped">123456789 </div>
+  
+  <script>
+    // We can expose measurements to page context
+    window.getMeasurements = () => {
+      const normalWidth = document.getElementById('normal').getBoundingClientRect().width;
+      const groupedWidth = document.getElementById('grouped').getBoundingClientRect().width;
+      return { normalWidth, groupedWidth, diff: groupedWidth - normalWidth };
+    };
+  </script>
+</body>
+</html>

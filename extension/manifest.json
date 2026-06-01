@@ -1,0 +1,37 @@
+{
+  "manifest_version": 3,
+  "name": "ThousandType",
+  "version": "1.0.0",
+  "description": "Automatically patches web fonts to group long numbers with separators (spaces or underscores).",
+  "background": {
+    "service_worker": "dist/background.js"
+  },
+  "content_scripts": [
+    {
+      "matches": [
+        "<all_urls>"
+      ],
+      "js": [
+        "dist/inject.js"
+      ],
+      "run_at": "document_start",
+      "world": "MAIN",
+      "all_frames": true
+    },
+    {
+      "matches": [
+        "<all_urls>"
+      ],
+      "js": [
+        "dist/content.js"
+      ],
+      "run_at": "document_start",
+      "world": "ISOLATED",
+      "all_frames": true
+    }
+  ],
+  "host_permissions": [
+    "*://*/*"
+  ],
+  "permissions": []
+}
