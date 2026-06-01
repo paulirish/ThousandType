@@ -1213,6 +1213,19 @@
         return newBuffer;
     }
 
+    function measureAndLog(name, startMark, endMark) {
+        try {
+            performance.measure(name, startMark, endMark);
+            const entries = performance.getEntriesByName(name);
+            if (entries.length > 0) {
+                const duration = entries[entries.length - 1].duration;
+                console.log(`[Perf] ${name}: ${duration.toFixed(2)}ms`);
+            }
+        } catch (e) {
+            // ignore
+        }
+    }
+
     function patchFont(arrayBuffer, options = {}) {
         if (!opentype) throw new Error("opentype.js is required");
 
@@ -1227,7 +1240,10 @@
             }
         }
 
+        performance.mark('patchFont:parse:start');
         const font = opentype.parse(arrayBuffer);
+        performance.mark('patchFont:parse:end');
+        measureAndLog('patchFont:parse', 'patchFont:parse:start', 'patchFont:parse:end');
 
         const gposBytes = getTableData(arrayBuffer, 'GPOS');
         const gsubBuffer = getTableData(arrayBuffer, 'GSUB');
@@ -1250,28 +1266,38 @@
         ensureCffGlyphNames(font);
         addNewGlyphs(font, gapSize, visualGapSize, options, glyphMap);
 
+        performance.mark('patchFont:tables:start');
         const gsubData = buildDigitGroupingGSUBTable(font, glyphMap, originalGSUBLookupBlobs, options);
 
         let finalGposBytes = gposBytes;
         if (Monospace.isFontMonospaced(font) && !options.terminal) {
             finalGposBytes = Monospace.buildDigitGroupingGPOSTable(font, glyphMap, originalGPOSLookupBlobs, visualGapSize, options);
         }
+        performance.mark('patchFont:tables:end');
+        measureAndLog('patchFont:tables', 'patchFont:tables:start', 'patchFont:tables:end');
 
         // Try binary patching first (only for TrueType)
         console.log('Attempting patchTTFBinary...');
+        performance.mark('patchFont:binaryPatch:start');
         const binaryPatched = patchTTFBinary(arrayBuffer, font, gsubData, finalGposBytes, gapSize, visualGapSize, options, glyphMap);
+        performance.mark('patchFont:binaryPatch:end');
+        measureAndLog('patchFont:binaryPatch', 'patchFont:binaryPatch:start', 'patchFont:binaryPatch:end');
+
         if (binaryPatched) {
             console.log('patchTTFBinary SUCCESS');
             return binaryPatched;
         }
         console.log('patchTTFBinary FAILED (returned null)');
 
+        performance.mark('patchFont:fallbackSerial:start');
         let fontBuffer = serializeBaseFont(font);
 
         fontBuffer = injectTable(fontBuffer, 'GSUB', gsubData);
         if (finalGposBytes) {
             fontBuffer = injectTable(fontBuffer, 'GPOS', finalGposBytes);
         }
+        performance.mark('patchFont:fallbackSerial:end');
+        measureAndLog('patchFont:fallbackSerial', 'patchFont:fallbackSerial:start', 'patchFont:fallbackSerial:end');
 
         return fontBuffer;
     }
@@ -1438,14 +1464,25 @@
                     throw new Error("wawoff2 is required to patch WOFF2 fonts");
                 }
             }
+            performance.mark('patchFontAsync:decompress:start');
             const decompressed = await wawoff2.decompress(new Uint8Array(arrayBuffer));
+            performance.mark('patchFontAsync:decompress:end');
+            measureAndLog('patchFontAsync:decompress', 'patchFontAsync:decompress:start', 'patchFontAsync:decompress:end');
+            
             workingBuffer = decompressed.buffer.slice(decompressed.byteOffset, decompressed.byteOffset + decompressed.byteLength);
         }
 
+        performance.mark('patchFontAsync:innerPatch:start');
         const patchedBuffer = patchFont(workingBuffer, options);
+        performance.mark('patchFontAsync:innerPatch:end');
+        measureAndLog('patchFontAsync:innerPatch', 'patchFontAsync:innerPatch:start', 'patchFontAsync:innerPatch:end');
 
         if (isWoff2) {
+            performance.mark('patchFontAsync:compress:start');
             const recompressed = await wawoff2.compress(new Uint8Array(patchedBuffer));
+            performance.mark('patchFontAsync:compress:end');
+            measureAndLog('patchFontAsync:compress', 'patchFontAsync:compress:start', 'patchFontAsync:compress:end');
+            
             return recompressed.buffer.slice(recompressed.byteOffset, recompressed.byteOffset + recompressed.byteLength);
         }
 
