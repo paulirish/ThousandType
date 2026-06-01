@@ -57,10 +57,10 @@ test('GSUB merging failure fallback', async (t) => {
   
   // Fallback GSUB should contain 4 lookups (L1, L2, L2_under, L3)
   const gsub = parsedFont.tables.gsub;
-  assert.strictEqual(gsub.lookups.length, 4, 'Fallback GSUB should have exactly 4 lookups');
+  assert.strictEqual(gsub.lookups.length, 6, 'Fallback GSUB should have exactly 6 lookups');
   assert.deepStrictEqual(
     gsub.lookups.map(l => l.lookupType),
-    [2, 8, 8, 4],
-    'Fallback GSUB lookups should be L1 (2), L2 (8), L2_under (8), L3 (4)'
+    [2, 8, 8, 8, 4, 4],
+    'Fallback GSUB lookups should be L1 (2), L_avoid (8), L2 (8), L2_under (8), L3 (4), L3_ignore (4)'
   );
 });

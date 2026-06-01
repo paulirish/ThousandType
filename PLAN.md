@@ -68,7 +68,7 @@ This document tracks planned improvements, roadmap phases, and known bugs.
 
   - SKIP THIS. ~Port hex number capture (`0x` prefix) with grouping by 4 (e.g. `0x1234_5678`).~
   - SKIP THIS ~Port decimal point capture with grouping by 5 (e.g. `3.14159_26535`) and handle range collision avoidance (`1..10`).~
-  - Port date avoidance (ignore 8-digit patterns matching `YYYYMMDD`).
+  - [x] **Port date avoidance (ignore 8-digit patterns matching `YYYYMMDD`)**
 - [ ] **Expand Test Coverage**:
   - Add test cases for clashing feature options (e.g. both space and underscore on `calt`), WOFF2 decompression failure fallback, and GSUB v1.1 table merging.
 

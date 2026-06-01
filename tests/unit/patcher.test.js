@@ -54,9 +54,9 @@ test('Robust Merging & Rule Verification', () => {
     const preservedGSUBTypes = patchedGSUBLookupTypes.slice(0, originalGSUBLookupTypes.length);
     assert.deepStrictEqual(preservedGSUBTypes, originalGSUBLookupTypes, 'Original GSUB lookups not preserved at start!');
 
-    // We added 4 lookups: Type 2, Type 8, Type 8, Type 4
+    // We added 6 lookups: L1 (2), L_avoid (8), L2 (8), L2_under (8), L3 (4), L3_ignore (4)
     const addedTypes = patchedGSUBLookupTypes.slice(originalGSUBLookupTypes.length);
-    assert.deepStrictEqual(addedTypes, [2, 8, 8, 4], 'Added lookup types mismatch!');
+    assert.deepStrictEqual(addedTypes, [2, 8, 8, 8, 4, 4], 'Added lookup types mismatch!');
 
     const baseIdx = originalGSUBLookupTypes.length;
 
@@ -64,37 +64,41 @@ test('Robust Merging & Rule Verification', () => {
     const calt = gsub.features.find(f => f.tag === 'calt');
     assert.ok(calt, "'calt' feature missing in GSUB.");
 
-    // Verify it links to our 3 lookups (L1, L2_under, L3) -> (baseIdx, baseIdx+2, baseIdx+3) (default underscore grouping)
+    // Verify it links to our 5 lookups (L1, L_avoid, L2_under, L3, L3_ignore)
     const expectedCaltIndexes = [
         baseIdx,
-        baseIdx + 2,
-        baseIdx + 3
+        baseIdx + 1,
+        baseIdx + 3,
+        baseIdx + 4,
+        baseIdx + 5
     ];
     
     const caltLookupIndexes = calt.feature.lookupListIndexes;
-    const caltLastThree = caltLookupIndexes.slice(-3);
-    assert.deepStrictEqual(caltLastThree, expectedCaltIndexes, `'calt' feature should end with lookup indexes ${expectedCaltIndexes}`);
+    const caltLastFive = caltLookupIndexes.slice(-5);
+    assert.deepStrictEqual(caltLastFive, expectedCaltIndexes, `'calt' feature should end with lookup indexes ${expectedCaltIndexes}`);
 
     // 3b. Verify 'dgsp' feature in GSUB
     const dgsp = gsub.features.find(f => f.tag === 'dgsp');
     assert.ok(dgsp, "'dgsp' feature missing in GSUB.");
 
-    // Verify it links to our 3 lookups (L1, L2, L3) -> (baseIdx, baseIdx+1, baseIdx+3) (space grouping)
+    // Verify it links to our 5 lookups (L1, L_avoid, L2, L3, L3_ignore)
     const expectedDgspIndexes = [
         baseIdx,
         baseIdx + 1,
-        baseIdx + 3
+        baseIdx + 2,
+        baseIdx + 4,
+        baseIdx + 5
     ];
     const dgspLookupIndexes = dgsp.feature.lookupListIndexes;
-    const dgspLastThree = dgspLookupIndexes.slice(-3);
-    assert.deepStrictEqual(dgspLastThree, expectedDgspIndexes, `'dgsp' feature should end with lookup indexes ${expectedDgspIndexes}`);
+    const dgspLastFive = dgspLookupIndexes.slice(-5);
+    assert.deepStrictEqual(dgspLastFive, expectedDgspIndexes, `'dgsp' feature should end with lookup indexes ${expectedDgspIndexes}`);
 
     // 3c. Verify 'dgun' feature is NOT present in GSUB
     const dgun = gsub.features.find(f => f.tag === 'dgun');
     assert.strictEqual(dgun, undefined, "'dgun' feature should not be present in GSUB.");
 
     // 4. Verify Lookup Type 8 structure for space (lookup2)
-    const chainLookupSpace = gsub.lookups[baseIdx + 1];
+    const chainLookupSpace = gsub.lookups[baseIdx + 2];
     assert.strictEqual(chainLookupSpace.lookupType, 8, `Expected Lookup Type 8 for space, found ${chainLookupSpace.lookupType}`);
 
     const subtableSpace = chainLookupSpace.subtables[0];
@@ -104,7 +108,7 @@ test('Robust Merging & Rule Verification', () => {
     assert.deepStrictEqual(subtableSpace.substitutes, [expectedSpaceId], `Expected space lookup to substitute to ${expectedSpaceId} (thsp.sep3)`);
 
     // 4b. Verify Lookup Type 8 structure for underscore (lookup2_underscore)
-    const chainLookupUnder = gsub.lookups[baseIdx + 2];
+    const chainLookupUnder = gsub.lookups[baseIdx + 3];
     assert.strictEqual(chainLookupUnder.lookupType, 8, `Expected Lookup Type 8 for underscore, found ${chainLookupUnder.lookupType}`);
 
     const subtableUnder = chainLookupUnder.subtables[0];
@@ -135,17 +139,17 @@ test('Custom Options Verification', () => {
     const calt = gsub.features.find(f => f.tag === 'calt');
     assert.ok(calt, "'calt' feature missing in GSUB under custom options.");
     
-    const expectedCaltIndexes = [baseIdx, baseIdx + 1, baseIdx + 3];
-    const caltLastThree = calt.feature.lookupListIndexes.slice(-3);
-    assert.deepStrictEqual(caltLastThree, expectedCaltIndexes, `(custom options) 'calt' should end with ${expectedCaltIndexes}`);
+    const expectedCaltIndexes = [baseIdx, baseIdx + 1, baseIdx + 2, baseIdx + 4, baseIdx + 5];
+    const caltLastFive = calt.feature.lookupListIndexes.slice(-5);
+    assert.deepStrictEqual(caltLastFive, expectedCaltIndexes, `(custom options) 'calt' should end with ${expectedCaltIndexes}`);
 
     // Verify 'dgun' (linked to underscore)
     const dgun = gsub.features.find(f => f.tag === 'dgun');
     assert.ok(dgun, "'dgun' feature missing in GSUB under custom options.");
     
-    const expectedDgunIndexes = [baseIdx, baseIdx + 2, baseIdx + 3];
-    const dgunLastThree = dgun.feature.lookupListIndexes.slice(-3);
-    assert.deepStrictEqual(dgunLastThree, expectedDgunIndexes, `(custom options) 'dgun' should end with ${expectedDgunIndexes}`);
+    const expectedDgunIndexes = [baseIdx, baseIdx + 1, baseIdx + 3, baseIdx + 4, baseIdx + 5];
+    const dgunLastFive = dgun.feature.lookupListIndexes.slice(-5);
+    assert.deepStrictEqual(dgunLastFive, expectedDgunIndexes, `(custom options) 'dgun' should end with ${expectedDgunIndexes}`);
 
     // Verify 'dgsp' is not present
     const dgsp = gsub.features.find(f => f.tag === 'dgsp');

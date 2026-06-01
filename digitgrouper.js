@@ -174,6 +174,7 @@
     const GLYPH_CAPTURE = 'thsp.capture3';
     const GLYPH_SEP = 'thsp.sep3';
     const GLYPH_SEP_UNDERSCORE = 'thsp.sep3_underscore';
+    const GLYPH_IGNORE_CAPTURE = 'thsp.ignore_capture';
     const FEATURE_CALT = 'calt';
 
     /**
@@ -251,6 +252,13 @@
             path: new opentype.Path()
         });
 
+        const ignoreCaptureGlyph = new opentype.Glyph({
+            name: GLYPH_IGNORE_CAPTURE,
+            unicode: undefined,
+            advanceWidth: 0,
+            path: new opentype.Path()
+        });
+
         const sepGlyph = new opentype.Glyph({
             name: GLYPH_SEP,
             unicode: undefined,
@@ -316,6 +324,10 @@
         font.glyphs.push(sepUnderscoreIndex, sepUnderscoreGlyph);
         font.glyphNames.names.push(sepUnderscoreGlyph.name);
 
+        const ignoreCaptureIndex = font.glyphs.length;
+        font.glyphs.push(ignoreCaptureIndex, ignoreCaptureGlyph);
+        font.glyphNames.names.push(ignoreCaptureGlyph.name);
+
         if (options.terminal) {
             let zeroWidth = 300;
             try {
@@ -337,7 +349,17 @@
              throw new Error("No digit glyphs found in font");
         }
 
-
+        const getDigitGlyphsForValues = (values) => {
+            const valStrings = values.map(v => ['zero', 'one', 'two', 'three', 'four', 'five', 'six', 'seven', 'eight', 'nine'][v]);
+            return digitGlyphs.filter(name => {
+                const baseName = name.split('.')[0];
+                return valStrings.includes(baseName.toLowerCase());
+            });
+        };
+        const D_Y1 = getDigitGlyphsForValues([1, 2]);
+        const D_M1 = getDigitGlyphsForValues([0, 1]);
+        const D_D1 = getDigitGlyphsForValues([0, 1, 2, 3]);
+        const D_any = digitGlyphs;
 
         const featuresConfig = Object.assign({
             space: 'dgsp',
@@ -392,14 +414,51 @@
 
         const lookup3 = buildGSUBLookup(4, { substitutions: sharedSubstitutions }, glyphMap);
 
+        const C = [GLYPH_CAPTURE];
+        const I = [GLYPH_IGNORE_CAPTURE];
+        
+        const makeAvoidRule = (backtrack, lookahead, substituteTo) => ({
+            backtrack,
+            lookahead,
+            coverage: [GLYPH_CAPTURE],
+            substitutions: {
+                [GLYPH_CAPTURE]: substituteTo
+            }
+        });
+
+        const rules_date_avoid = [
+            makeAvoidRule([D_any, C, D_D1, C, D_any, C, D_M1, C, D_any, C, D_any, C, D_any, C, D_Y1, D_any], [], GLYPH_CAPTURE),
+            makeAvoidRule([D_any, C, D_D1, C, D_any, C, D_M1, C, D_any, C, D_any, C, D_any, C, D_Y1], [D_any], GLYPH_CAPTURE),
+            makeAvoidRule([D_any, C, D_D1, C, D_any, C, D_M1, C, D_any, C, D_any, C, D_any, C, D_Y1], [], GLYPH_IGNORE_CAPTURE),
+            makeAvoidRule([D_D1, C, D_any, C, D_M1, C, D_any, C, D_any, C, D_any, C, D_Y1], [D_any, I], GLYPH_IGNORE_CAPTURE),
+            makeAvoidRule([D_any, C, D_M1, C, D_any, C, D_any, C, D_any, C, D_Y1], [D_D1, I, D_any, I], GLYPH_IGNORE_CAPTURE),
+            makeAvoidRule([D_M1, C, D_any, C, D_any, C, D_any, C, D_Y1], [D_any, I, D_D1, I, D_any, I], GLYPH_IGNORE_CAPTURE),
+            makeAvoidRule([D_any, C, D_any, C, D_any, C, D_Y1], [D_M1, I, D_any, I, D_D1, I, D_any, I], GLYPH_IGNORE_CAPTURE),
+            makeAvoidRule([D_any, C, D_any, C, D_Y1], [D_any, I, D_M1, I, D_any, I, D_D1, I, D_any, I], GLYPH_IGNORE_CAPTURE),
+            makeAvoidRule([D_any, C, D_Y1], [D_any, I, D_any, I, D_M1, I, D_any, I, D_D1, I, D_any, I], GLYPH_IGNORE_CAPTURE),
+            makeAvoidRule([D_Y1], [D_any, I, D_any, I, D_any, I, D_M1, I, D_any, I, D_D1, I, D_any, I], GLYPH_IGNORE_CAPTURE)
+        ];
+
+        const lookup_date_avoid = buildGSUBLookup(8, rules_date_avoid, glyphMap);
+
+        const sharedSubstitutions_ignore = {};
+        digitGlyphs.forEach(name => {
+             sharedSubstitutions_ignore[name] = [name, GLYPH_IGNORE_CAPTURE];
+        });
+        const lookup3_ignore = buildGSUBLookup(4, { substitutions: sharedSubstitutions_ignore }, glyphMap);
+
         const l1Index = lookups.length;
         lookups.push(lookup1);
+        const lAvoidIndex = lookups.length;
+        lookups.push(lookup_date_avoid);
         const l2Index = lookups.length;
         lookups.push(lookup2);
         const l2UnderIndex = lookups.length;
         lookups.push(lookup2_underscore);
         const l3Index = lookups.length;
         lookups.push(lookup3);
+        const l3IgnoreIndex = lookups.length;
+        lookups.push(lookup3_ignore);
         const pinchLookupIndexes = [];
         if (options.terminal) {
             const sepNames = [GLYPH_SEP, GLYPH_SEP_UNDERSCORE];
@@ -571,11 +630,11 @@
         }
 
         if (featuresConfig.space) {
-            addLookupsToFeature(featuresConfig.space, [l1Index, l2Index, l3Index, ...pinchLookupIndexes]);
+            addLookupsToFeature(featuresConfig.space, [l1Index, lAvoidIndex, l2Index, l3Index, l3IgnoreIndex, ...pinchLookupIndexes]);
         }
 
         if (featuresConfig.underscore) {
-            addLookupsToFeature(featuresConfig.underscore, [l1Index, l2UnderIndex, l3Index, ...pinchLookupIndexes]);
+            addLookupsToFeature(featuresConfig.underscore, [l1Index, lAvoidIndex, l2UnderIndex, l3Index, l3IgnoreIndex, ...pinchLookupIndexes]);
         }
 
         const newlyCreatedFeatures = [];
@@ -629,9 +688,11 @@
             for (const [tag, lookupIndices] of Object.entries(featureLookupsMap)) {
                 const mappedIndices = lookupIndices.map(idx => {
                     if (idx === l1Index) return 0;
-                    if (idx === l2Index) return 1;
-                    if (idx === l2UnderIndex) return 2;
-                    if (idx === l3Index) return 3;
+                    if (idx === lAvoidIndex) return 1;
+                    if (idx === l2Index) return 2;
+                    if (idx === l2UnderIndex) return 3;
+                    if (idx === l3Index) return 4;
+                    if (idx === l3IgnoreIndex) return 5;
                 });
                 cleanFeatures.push({
                     tag: tag,
@@ -648,7 +709,7 @@
                 }
             }];
 
-            const cleanLookups = [lookup1, lookup2, lookup2_underscore, lookup3];
+            const cleanLookups = [lookup1, lookup_date_avoid, lookup2, lookup2_underscore, lookup3, lookup3_ignore];
             return writeGSUBTable(cleanScripts, cleanFeatures, cleanLookups);
         }
     }
@@ -754,7 +815,7 @@
             });
         }
 
-        const newNumGlyphs = numGlyphs + 3 + numShiftGlyphs;
+        const newNumGlyphs = numGlyphs + 4 + numShiftGlyphs;
         const newMaxpData = new Uint8Array(maxpData);
         const newMaxpView = new DataView(newMaxpData.buffer, newMaxpData.byteOffset, newMaxpData.byteLength);
         newMaxpView.setUint16(4, newNumGlyphs);
@@ -783,7 +844,7 @@
             hmtxOffset += 2;
         }
 
-        // Add 3 new metrics
+        // Add 4 new metrics
         // Glyph 1 (thsp.capture3): width 0, lsb 0
         newHmtxView.setUint16(numGlyphs * 4, 0);
         newHmtxView.setInt16(numGlyphs * 4 + 2, 0);
@@ -803,13 +864,17 @@
         newHmtxView.setUint16((numGlyphs + 2) * 4, underscoreWidth);
         newHmtxView.setInt16((numGlyphs + 2) * 4 + 2, underscoreLsb);
 
+        // Glyph 4 (thsp.ignore_capture): width 0, lsb 0
+        newHmtxView.setUint16((numGlyphs + 3) * 4, 0);
+        newHmtxView.setInt16((numGlyphs + 3) * 4 + 2, 0);
+
         const getOriginalMetrics = (glyphIndex) => {
             const width = newHmtxView.getUint16(glyphIndex * 4);
             const lsb = newHmtxView.getInt16(glyphIndex * 4 + 2);
             return { width, lsb };
         };
 
-        let currentGlyphIndex = numGlyphs + 3;
+        let currentGlyphIndex = numGlyphs + 4;
         if (options.terminal) {
             digits.forEach(digitName => {
                 const origIndex = glyphMap[digitName];
@@ -962,10 +1027,11 @@
             newLocaView.setUint16((numGlyphs + 1) * 2, glyfData.length / 2);
             newLocaView.setUint16((numGlyphs + 2) * 2, glyfData.length / 2);
             newLocaView.setUint16((numGlyphs + 3) * 2, (glyfData.length + finalUnderscoreSize) / 2);
+            newLocaView.setUint16((numGlyphs + 4) * 2, (glyfData.length + finalUnderscoreSize) / 2);
             
             if (options.terminal) {
                 shiftOffsets.forEach((offset, idx) => {
-                    newLocaView.setUint16((numGlyphs + 3 + idx) * 2, offset / 2);
+                    newLocaView.setUint16((numGlyphs + 4 + idx) * 2, offset / 2);
                 });
                 newLocaView.setUint16(newNumGlyphs * 2, glyfCurrentOffset / 2);
             } else {
@@ -978,10 +1044,11 @@
             newLocaView.setUint32((numGlyphs + 1) * 4, glyfData.length);
             newLocaView.setUint32((numGlyphs + 2) * 4, glyfData.length);
             newLocaView.setUint32((numGlyphs + 3) * 4, glyfData.length + finalUnderscoreSize);
+            newLocaView.setUint32((numGlyphs + 4) * 4, glyfData.length + finalUnderscoreSize);
             
             if (options.terminal) {
                 shiftOffsets.forEach((offset, idx) => {
-                    newLocaView.setUint32((numGlyphs + 3 + idx) * 4, offset);
+                    newLocaView.setUint32((numGlyphs + 4 + idx) * 4, offset);
                 });
                 newLocaView.setUint32(newNumGlyphs * 4, glyfCurrentOffset);
             } else {
@@ -1005,8 +1072,8 @@
                 postOffset += 1 + len;
             }
 
-            const newNumberOfGlyphs = numberOfGlyphs + 3 + numShiftGlyphs;
-            const newNames = [GLYPH_CAPTURE, GLYPH_SEP, GLYPH_SEP_UNDERSCORE];
+            const newNumberOfGlyphs = numberOfGlyphs + 4 + numShiftGlyphs;
+            const newNames = [GLYPH_CAPTURE, GLYPH_SEP, GLYPH_SEP_UNDERSCORE, GLYPH_IGNORE_CAPTURE];
             if (options.terminal) {
                 digits.forEach(digitName => {
                     if (glyphMap[digitName] !== undefined) {
@@ -1018,7 +1085,7 @@
             }
             const nextCustomIndex = 258 + customNamesCount;
 
-            let newSize = postData.length + (3 + numShiftGlyphs) * 2;
+            let newSize = postData.length + (4 + numShiftGlyphs) * 2;
             newNames.forEach(name => {
                 newSize += 1 + name.length;
             });
@@ -1030,7 +1097,7 @@
             
             newPostData.set(postData.subarray(34, 34 + numberOfGlyphs * 2), 34);
             
-            for (let i = 0; i < 3 + numShiftGlyphs; i++) {
+            for (let i = 0; i < 4 + numShiftGlyphs; i++) {
                 newPostView.setUint16(34 + numberOfGlyphs * 2 + i * 2, nextCustomIndex + i);
             }
 
