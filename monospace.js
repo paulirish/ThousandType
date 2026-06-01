@@ -258,6 +258,13 @@
                 origGlyph = font.charToGlyph(digitName === 'zero' ? '0' : digitName === 'one' ? '1' : digitName === 'two' ? '2' : digitName === 'three' ? '3' : digitName === 'four' ? '4' : digitName === 'five' ? '5' : digitName === 'six' ? '6' : digitName === 'seven' ? '7' : digitName === 'eight' ? '8' : '9');
             } catch(e) {}
 
+            if (!origGlyph && glyphMap) {
+                const idx = glyphMap[digitName];
+                if (idx !== undefined) {
+                    origGlyph = font.glyphs.get(idx);
+                }
+            }
+
             if (!origGlyph) {
                 for (let i = 0; i < font.glyphs.length; i++) {
                     const g = font.glyphs.get(i);
@@ -291,6 +298,9 @@
                     const newIndex = font.glyphs.length;
                     font.glyphs.push(newIndex, newGlyph);
                     font.glyphNames.names.push(newGlyph.name);
+                    if (glyphMap) {
+                        glyphMap[newName] = newIndex;
+                    }
                 });
             }
         });
