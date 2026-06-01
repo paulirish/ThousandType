@@ -15,6 +15,19 @@
     if (opentype && opentype.Font && !opentype.Font.prototype._originalToTables) {
         opentype.Font.prototype._originalToTables = opentype.Font.prototype.toTables;
         opentype.Font.prototype.toTables = function() {
+            // Sync metrics to avoid data loss in hhea table re-compilation
+            if (this.tables && this.tables.hhea) {
+                if (this.ascent === undefined || this.ascent === 0) {
+                    this.ascent = this.tables.hhea.ascender;
+                }
+                if (this.descent === undefined || this.descent === 0) {
+                    this.descent = this.tables.hhea.descender;
+                }
+                if (this.lineGap === undefined) {
+                    this.lineGap = this.tables.hhea.lineGap;
+                }
+            }
+
             // Fix OS/2 usMaxContext
             if (this.tables && this.tables.os2) {
                 if (this.tables.os2.usMaxContent !== undefined) {
@@ -25,6 +38,18 @@
             const sfntTable = this._originalToTables();
 
             if (sfntTable && sfntTable.fields) {
+                // Restore original hhea table metrics that opentype.js fails to re-compile
+                const hheaField = sfntTable.fields.find(f => f.name === 'hhea table');
+                if (hheaField && hheaField.value && this.tables && this.tables.hhea) {
+                    const origHhea = this.tables.hhea;
+                    const hheaVal = hheaField.value;
+                    if (origHhea.lineGap !== undefined) hheaVal.lineGap = origHhea.lineGap;
+                    if (origHhea.caretSlopeRise !== undefined) hheaVal.caretSlopeRise = origHhea.caretSlopeRise;
+                    if (origHhea.caretSlopeRun !== undefined) hheaVal.caretSlopeRun = origHhea.caretSlopeRun;
+                    if (origHhea.caretOffset !== undefined) hheaVal.caretOffset = origHhea.caretOffset;
+                    if (origHhea.metricDataFormat !== undefined) hheaVal.metricDataFormat = origHhea.metricDataFormat;
+                }
+
                 // Fix post Table Metrics
                 const postField = sfntTable.fields.find(f => f.name === 'post table');
                 if (postField && postField.value && this.tables && this.tables.post) {
