@@ -12,157 +12,6 @@
 }(typeof self !== 'undefined' ? self : this, function (opentype, WriterUtils, Monospace) {
 
 
-    if (opentype && opentype.Font && !opentype.Font.prototype._originalToTables) {
-        opentype.Font.prototype._originalToTables = opentype.Font.prototype.toTables;
-        opentype.Font.prototype.toTables = function() {
-            // Sync metrics to avoid data loss in hhea table re-compilation
-            if (this.tables && this.tables.hhea) {
-                if (this.ascent === undefined || this.ascent === 0) {
-                    this.ascent = this.tables.hhea.ascender;
-                }
-                if (this.descent === undefined || this.descent === 0) {
-                    this.descent = this.tables.hhea.descender;
-                }
-                if (this.lineGap === undefined) {
-                    this.lineGap = this.tables.hhea.lineGap;
-                }
-            }
-
-            // Fix OS/2 usMaxContext
-            if (this.tables && this.tables.os2) {
-                if (this.tables.os2.usMaxContent !== undefined) {
-                    this.tables.os2.usMaxContext = this.tables.os2.usMaxContent;
-                }
-            }
-
-            const sfntTable = this._originalToTables();
-
-            if (sfntTable && sfntTable.fields) {
-                // Restore original hhea table metrics that opentype.js fails to re-compile
-                const hheaField = sfntTable.fields.find(f => f.name === 'hhea table');
-                if (hheaField && hheaField.value && this.tables && this.tables.hhea) {
-                    const origHhea = this.tables.hhea;
-                    const hheaVal = hheaField.value;
-                    if (origHhea.lineGap !== undefined) hheaVal.lineGap = origHhea.lineGap;
-                    if (origHhea.caretSlopeRise !== undefined) hheaVal.caretSlopeRise = origHhea.caretSlopeRise;
-                    if (origHhea.caretSlopeRun !== undefined) hheaVal.caretSlopeRun = origHhea.caretSlopeRun;
-                    if (origHhea.caretOffset !== undefined) hheaVal.caretOffset = origHhea.caretOffset;
-                    if (origHhea.metricDataFormat !== undefined) hheaVal.metricDataFormat = origHhea.metricDataFormat;
-                }
-
-                // Fix post Table Metrics
-                const postField = sfntTable.fields.find(f => f.name === 'post table');
-                if (postField && postField.value && this.tables && this.tables.post) {
-                    const postTable = this.tables.post;
-                    if (postTable.italicAngle !== undefined) {
-                        postField.value.italicAngle = Math.round(postTable.italicAngle * 0x10000);
-                    }
-                    if (postTable.underlinePosition !== undefined) {
-                        postField.value.underlinePosition = postTable.underlinePosition;
-                    }
-                    if (postTable.underlineThickness !== undefined) {
-                        postField.value.underlineThickness = postTable.underlineThickness;
-                    }
-                }
-
-                // Fix CFF FontBBox
-                const cffField = sfntTable.fields.find(f => f.name === 'CFF  table');
-                if (cffField && cffField.value && this.tables && this.tables.head) {
-                    const head = this.tables.head;
-                    const cffTable = cffField.value;
-                    const topDictIndex = cffTable.topDictIndex;
-                    if (topDictIndex && topDictIndex.topDicts && topDictIndex.topDicts[0]) {
-                        const topDict = topDictIndex.topDicts[0].value;
-                        if (topDict && topDict.dict) {
-                            const oldBBox = topDict.dict[5] ? topDict.dict[5].value : [0, 0, 0, 0];
-                            const bbox = [head.xMin, head.yMin, head.xMax, head.yMax];
-
-                            function sizeOfNumber(v) {
-                                if (v >= -107 && v <= 107) return 1;
-                                if (v >= 108 && v <= 1131) return 2;
-                                if (v >= -1131 && v <= -108) return 2;
-                                if (v >= -32768 && v <= 32767) return 3;
-                                return 5;
-                            }
-                            function sizeOfBBox(b) {
-                                return b.reduce((sum, v) => sum + sizeOfNumber(v), 0);
-                            }
-
-                            const diff = sizeOfBBox(bbox) - sizeOfBBox(oldBBox);
-
-                            if (topDict.dict[5]) {
-                                topDict.dict[5].value = bbox;
-                            } else {
-                                topDict.dict[5] = {
-                                    name: 'fontBBox',
-                                    type: ['number', 'number', 'number', 'number'],
-                                    value: bbox
-                                };
-                            }
-
-                            if (diff !== 0) {
-                                if (topDict.dict[15]) topDict.dict[15].value += diff;
-                                if (topDict.dict[17]) topDict.dict[17].value += diff;
-                                if (topDict.dict[18]) topDict.dict[18].value[1] += diff;
-
-                                // Reconstruct the SFNT directory table fields to fix padding issues
-                                const tables = sfntTable.fields.filter(f => f.name.endsWith(' table')).map(f => f.value);
-                                const recordFields = sfntTable.fields.filter(f => f.name.endsWith(' Table Record'));
-
-                                const newTableFields = [];
-                                let offset = 12 + recordFields.length * 16;
-                                while (offset % 4 !== 0) {
-                                    offset += 1;
-                                    newTableFields.push({name: 'padding', type: 'BYTE', value: 0});
-                                }
-
-                                for (let i = 0; i < tables.length; i += 1) {
-                                    const t = tables[i];
-                                    const tableLength = t.sizeOf();
-
-                                    const recordField = recordFields.find(rf => rf.value.tag === t.tableName);
-                                    if (recordField) {
-                                        const tableRecord = recordField.value;
-                                        tableRecord.offset = offset;
-                                        tableRecord.length = tableLength;
-                                        if (t.tableName === 'head') {
-                                            t.checkSumAdjustment = 0;
-                                        }
-                                        tableRecord.checkSum = WriterUtils.calcChecksum(t.encode());
-                                    }
-
-                                    newTableFields.push({name: t.tableName + ' table', type: 'RECORD', value: t});
-                                    offset += tableLength;
-                                    while (offset % 4 !== 0) {
-                                        offset += 1;
-                                        newTableFields.push({name: 'padding', type: 'BYTE', value: 0});
-                                    }
-                                }
-
-                                const headerFields = sfntTable.fields.slice(0, 5);
-                                recordFields.sort(function(r1, r2) {
-                                    if (r1.value.tag > r2.value.tag) return 1;
-                                    return -1;
-                                });
-
-                                sfntTable.fields = headerFields.concat(recordFields).concat(newTableFields);
-
-                                const headField = newTableFields.find(f => f.name === 'head table');
-                                if (headField) {
-                                    const headTable = headField.value;
-                                    const bytes = sfntTable.encode();
-                                    const checkSum = WriterUtils.calcChecksum(bytes);
-                                    headTable.checkSumAdjustment = 0xB1B0AFBA - checkSum;
-                                }
-                            }
-                        }
-                    }
-                }
-            }
-
-            return sfntTable;
-        };
-    }
 
     let wawoff2 = null;
     if (typeof require === 'function') {
@@ -176,6 +25,7 @@
     const GLYPH_SEP_UNDERSCORE = 'thsp.sep3_underscore';
     const GLYPH_IGNORE_CAPTURE = 'thsp.ignore_capture';
     const FEATURE_CALT = 'calt';
+    const DIGIT_NAMES = ['zero', 'one', 'two', 'three', 'four', 'five', 'six', 'seven', 'eight', 'nine'];
 
     /**
      * Patches the font to add digit grouping GPOS rules.
@@ -189,16 +39,20 @@
      * @param {ArrayBuffer} arrayBuffer - The input font buffer.
      * @returns {ArrayBuffer} - The patched font buffer.
      */
-        function calculateGapSize(font) {
-        let zeroWidth = 300;
+        function getZeroGlyphWidth(font) {
         try {
             const zeroGlyph = font.charToGlyph('0');
             if (zeroGlyph && zeroGlyph.index !== 0) {
-                zeroWidth = zeroGlyph.advanceWidth;
+                return zeroGlyph.advanceWidth;
             }
         } catch (e) {
             // ignore
         }
+        return 300;
+    }
+
+    function calculateGapSize(font) {
+        const zeroWidth = getZeroGlyphWidth(font);
         if (Monospace.isFontMonospaced(font)) {
             return 0;
         } else {
@@ -213,7 +67,7 @@
     }
 
     function ensureDigitGlyphNames(font, glyphMap) {
-        const digitNames = ['zero', 'one', 'two', 'three', 'four', 'five', 'six', 'seven', 'eight', 'nine'];
+        const digitNames = DIGIT_NAMES;
         digitNames.forEach((name, idx) => {
             if (glyphMap[name] === undefined) {
                 const glyphIndex = font.charToGlyphIndex(String(idx));
@@ -332,7 +186,7 @@
      */
     function buildDateAvoidanceLookup(digitGlyphs, glyphMap) {
         const getDigitGlyphsForValues = (values) => {
-            const valStrings = values.map(v => ['zero', 'one', 'two', 'three', 'four', 'five', 'six', 'seven', 'eight', 'nine'][v]);
+            const valStrings = values.map(v => DIGIT_NAMES[v]);
             return digitGlyphs.filter(name => {
                 const baseName = name.split('.')[0];
                 return valStrings.includes(baseName.toLowerCase());
@@ -734,8 +588,164 @@
         }
     }
 
-    function buildDigitGroupingGPOSTable(font, glyphMap, originalGPOSLookupBlobs, gapSize, options = {}) {
-        return Monospace.buildDigitGroupingGPOSTable(font, glyphMap, originalGPOSLookupBlobs, gapSize, options);
+    function applySerializationFixes(font) {
+        if (font._originalToTables) return;
+        font._originalToTables = font.toTables;
+        font.toTables = function() {
+            // Sync metrics to avoid data loss in hhea table re-compilation
+            if (this.tables && this.tables.hhea) {
+                if (this.ascent === undefined || this.ascent === 0) {
+                    this.ascent = this.tables.hhea.ascender;
+                }
+                if (this.descent === undefined || this.descent === 0) {
+                    this.descent = this.tables.hhea.descender;
+                }
+                if (this.lineGap === undefined) {
+                    this.lineGap = this.tables.hhea.lineGap;
+                }
+            }
+
+            // Fix OS/2 usMaxContext
+            if (this.tables && this.tables.os2) {
+                if (this.tables.os2.usMaxContent !== undefined) {
+                    this.tables.os2.usMaxContext = this.tables.os2.usMaxContent;
+                }
+            }
+
+            const sfntTable = this._originalToTables();
+
+            if (sfntTable && sfntTable.fields) {
+                // Restore original hhea table metrics that opentype.js fails to re-compile
+                const hheaField = sfntTable.fields.find(f => f.name === 'hhea table');
+                if (hheaField && hheaField.value && this.tables && this.tables.hhea) {
+                    const origHhea = this.tables.hhea;
+                    const hheaVal = hheaField.value;
+                    if (origHhea.lineGap !== undefined) hheaVal.lineGap = origHhea.lineGap;
+                    if (origHhea.caretSlopeRise !== undefined) hheaVal.caretSlopeRise = origHhea.caretSlopeRise;
+                    if (origHhea.caretSlopeRun !== undefined) hheaVal.caretSlopeRun = origHhea.caretSlopeRun;
+                    if (origHhea.caretOffset !== undefined) hheaVal.caretOffset = origHhea.caretOffset;
+                    if (origHhea.metricDataFormat !== undefined) hheaVal.metricDataFormat = origHhea.metricDataFormat;
+                }
+
+                // Fix post Table Metrics
+                const postField = sfntTable.fields.find(f => f.name === 'post table');
+                if (postField && postField.value && this.tables && this.tables.post) {
+                    const postTable = this.tables.post;
+                    if (postTable.italicAngle !== undefined) {
+                        postField.value.italicAngle = Math.round(postTable.italicAngle * 0x10000);
+                    }
+                    if (postTable.underlinePosition !== undefined) {
+                        postField.value.underlinePosition = postTable.underlinePosition;
+                    }
+                    if (postTable.underlineThickness !== undefined) {
+                        postField.value.underlineThickness = postTable.underlineThickness;
+                    }
+                }
+
+                // Fix CFF FontBBox
+                const cffField = sfntTable.fields.find(f => f.name === 'CFF  table');
+                if (cffField && cffField.value && this.tables && this.tables.head) {
+                    const head = this.tables.head;
+                    const cffTable = cffField.value;
+                    const topDictIndex = cffTable.topDictIndex;
+                    if (topDictIndex && topDictIndex.topDicts && topDictIndex.topDicts[0]) {
+                        const topDict = topDictIndex.topDicts[0].value;
+                        if (topDict && topDict.dict) {
+                            const oldBBox = topDict.dict[5] ? topDict.dict[5].value : [0, 0, 0, 0];
+                            const bbox = [head.xMin, head.yMin, head.xMax, head.yMax];
+
+                            function sizeOfNumber(v) {
+                                if (v >= -107 && v <= 107) return 1;
+                                if (v >= 108 && v <= 1131) return 2;
+                                if (v >= -1131 && v <= -108) return 2;
+                                if (v >= -32768 && v <= 32767) return 3;
+                                return 5;
+                            }
+                            function sizeOfBBox(b) {
+                                return b.reduce((sum, v) => sum + sizeOfNumber(v), 0);
+                            }
+
+                            const diff = sizeOfBBox(bbox) - sizeOfBBox(oldBBox);
+
+                            if (topDict.dict[5]) {
+                                topDict.dict[5].value = bbox;
+                            } else {
+                                topDict.dict[5] = {
+                                    name: 'fontBBox',
+                                    type: ['number', 'number', 'number', 'number'],
+                                    value: bbox
+                                };
+                            }
+
+                            if (diff !== 0) {
+                                if (topDict.dict[15]) topDict.dict[15].value += diff;
+                                if (topDict.dict[17]) topDict.dict[17].value += diff;
+                                if (topDict.dict[18]) topDict.dict[18].value[1] += diff;
+
+                                // Reconstruct the SFNT directory table fields to fix padding issues
+                                const tables = sfntTable.fields.filter(f => f.name.endsWith(' table')).map(f => f.value);
+                                const recordFields = sfntTable.fields.filter(f => f.name.endsWith(' Table Record'));
+
+                                const newTableFields = [];
+                                let offset = 12 + recordFields.length * 16;
+                                while (offset % 4 !== 0) {
+                                    offset += 1;
+                                    newTableFields.push({name: 'padding', type: 'BYTE', value: 0});
+                                }
+
+                                for (let i = 0; i < tables.length; i += 1) {
+                                    const t = tables[i];
+                                    const tableLength = t.sizeOf();
+
+                                    const recordField = recordFields.find(rf => rf.value.tag === t.tableName);
+                                    if (recordField) {
+                                        const tableRecord = recordField.value;
+                                        tableRecord.offset = offset;
+                                        tableRecord.length = tableLength;
+                                        if (t.tableName === 'head') {
+                                            t.checkSumAdjustment = 0;
+                                        }
+                                        tableRecord.checkSum = WriterUtils.calcChecksum(t.encode());
+                                    }
+
+                                    newTableFields.push({name: t.tableName + ' table', type: 'RECORD', value: t});
+                                    offset += tableLength;
+                                    while (offset % 4 !== 0) {
+                                        offset += 1;
+                                        newTableFields.push({name: 'padding', type: 'BYTE', value: 0});
+                                    }
+                                }
+
+                                const headerFields = sfntTable.fields.slice(0, 5);
+                                recordFields.sort(function(r1, r2) {
+                                    if (r1.value.tag > r2.value.tag) return 1;
+                                    return -1;
+                                });
+
+                                sfntTable.fields = headerFields.concat(recordFields).concat(newTableFields);
+
+                                const headField = newTableFields.find(f => f.name === 'head table');
+                                if (headField) {
+                                    const headTable = headField.value;
+                                    const bytes = sfntTable.encode();
+                                    const checkSum = WriterUtils.calcChecksum(bytes);
+                                    headTable.checkSumAdjustment = 0xB1B0AFBA - checkSum;
+                                }
+                            }
+                        }
+                    }
+                }
+            }
+
+            return sfntTable;
+        };
+    }
+
+    function restoreSerializationFixes(font) {
+        if (font._originalToTables) {
+            font.toTables = font._originalToTables;
+            delete font._originalToTables;
+        }
     }
 
     function serializeBaseFont(font) {
@@ -745,9 +755,13 @@
         delete font.tables.gpos;
         delete font.tables.gsub;
 
+        applySerializationFixes(font);
+
         font._fastSerialization = true;
         let fontBuffer = font.toArrayBuffer();
         delete font._fastSerialization;
+
+        restoreSerializationFixes(font);
 
         if (originalGpos) font.tables.gpos = originalGpos;
         if (originalGsub) font.tables.gsub = originalGsub;
@@ -815,7 +829,7 @@
             { name: 'rt_1_3', dx: Math.round(visualGapSize / 3) },
             { name: 'rt_1_2', dx: Math.round(visualGapSize / 2) }
         ];
-        const digits = ['zero', 'one', 'two', 'three', 'four', 'five', 'six', 'seven', 'eight', 'nine'];
+        const digits = DIGIT_NAMES;
 
         let numShiftGlyphs = 0;
         if (options.terminal) {
@@ -976,23 +990,7 @@
         const newGlyfView = new DataView(newGlyfData.buffer, newGlyfData.byteOffset, newGlyfData.byteLength);
         if (isMonospacedAndNotTerminal) {
             const origHeader = getGlyphHeader(underscoreIndex) || {xMin: 0, yMin: 0, xMax: 0, yMax: 0};
-            const xMin = Math.round(origHeader.xMin * scaleX) + dx;
-            const yMin = origHeader.yMin;
-            const xMax = Math.round(origHeader.xMax * scaleX) + dx;
-            const yMax = origHeader.yMax;
-
-            const offset = glyfData.length;
-            newGlyfView.setInt16(offset, -1); // numberOfContours
-            newGlyfView.setInt16(offset + 2, xMin);
-            newGlyfView.setInt16(offset + 4, yMin);
-            newGlyfView.setInt16(offset + 6, xMax);
-            newGlyfView.setInt16(offset + 8, yMax);
-            newGlyfView.setUint16(offset + 10, 0x0043); // flags
-            newGlyfView.setUint16(offset + 12, underscoreIndex);
-            newGlyfView.setInt16(offset + 14, dx); // argument1
-            newGlyfView.setInt16(offset + 16, 0); // argument2
-            newGlyfView.setInt16(offset + 18, Math.round(scaleX * 16384)); // scaleX
-            newGlyfView.setInt16(offset + 20, 0x4000); // scaleY
+            Monospace.writeMonospaceUnderscoreComposite(newGlyfView, glyfData.length, origHeader, scaleX, dx, underscoreIndex);
         } else {
             newGlyfData.set(underscoreGlyfData, glyfData.length);
             if (pad > 0) {
@@ -1006,27 +1004,9 @@
         let glyfCurrentOffset = glyfWriteOffset;
 
         if (options.terminal) {
-            digits.forEach(digitName => {
-                const origIndex = glyphMap[digitName];
-                if (origIndex !== undefined && origIndex < numGlyphs) {
-                    const header = getGlyphHeader(origIndex) || { xMin: 0, yMin: 0, xMax: 0, yMax: 0 };
-                    shiftsList.forEach(shift => {
-                        shiftOffsets.push(glyfCurrentOffset);
-
-                        newGlyfView.setInt16(glyfCurrentOffset, -1); // numberOfContours
-                        newGlyfView.setInt16(glyfCurrentOffset + 2, header.xMin + shift.dx);
-                        newGlyfView.setInt16(glyfCurrentOffset + 4, header.yMin);
-                        newGlyfView.setInt16(glyfCurrentOffset + 6, header.xMax + shift.dx);
-                        newGlyfView.setInt16(glyfCurrentOffset + 8, header.yMax);
-                        newGlyfView.setUint16(glyfCurrentOffset + 10, 0x0003); // flags
-                        newGlyfView.setUint16(glyfCurrentOffset + 12, origIndex);
-                        newGlyfView.setInt16(glyfCurrentOffset + 14, shift.dx); // argument1 (dx)
-                        newGlyfView.setInt16(glyfCurrentOffset + 16, 0); // argument2 (dy)
-
-                        glyfCurrentOffset += 18;
-                    });
-                }
-            });
+            const result = Monospace.writeTerminalTTFShifts(newGlyfView, glyfWriteOffset, glyphMap, numGlyphs, digits, shiftsList, getGlyphHeader);
+            glyfCurrentOffset = result.glyfCurrentOffset;
+            shiftOffsets.push(...result.shiftOffsets);
         }
 
         let newLocaData;
@@ -1262,13 +1242,7 @@
             }
         }
 
-        let zeroWidth = 300;
-        try {
-            const zeroGlyph = font.charToGlyph('0');
-            if (zeroGlyph && zeroGlyph.index !== 0) {
-                zeroWidth = zeroGlyph.advanceWidth;
-            }
-        } catch (e) {}
+        const zeroWidth = getZeroGlyphWidth(font);
         const visualGapSize = Math.round(zeroWidth / 3);
         const gapSize = Monospace.isFontMonospaced(font) ? 0 : Math.round(zeroWidth / 4);
 
@@ -1280,7 +1254,7 @@
 
         let finalGposBytes = gposBytes;
         if (Monospace.isFontMonospaced(font) && !options.terminal) {
-            finalGposBytes = buildDigitGroupingGPOSTable(font, glyphMap, originalGPOSLookupBlobs, visualGapSize, options);
+            finalGposBytes = Monospace.buildDigitGroupingGPOSTable(font, glyphMap, originalGPOSLookupBlobs, visualGapSize, options);
         }
 
         // Try binary patching first (only for TrueType)
@@ -1383,15 +1357,11 @@
     function getTableData(buffer, tag) {
         const view = new DataView(buffer);
         if (view.byteLength < 12) return null;
-        const tagVal = (tag.charCodeAt(0) << 24) |
-                       (tag.charCodeAt(1) << 16) |
-                       (tag.charCodeAt(2) << 8) |
-                       tag.charCodeAt(3);
         const numTables = view.getUint16(4);
         for (let i = 0; i < numTables; i++) {
             const offset = 12 + i * 16;
-            const tableVal = view.getUint32(offset);
-            if (tableVal === tagVal) {
+            const tableTag = WriterUtils.readTag(view, offset);
+            if (tableTag === tag) {
                 const tableOffset = view.getUint32(offset + 8);
                 const tableLength = view.getUint32(offset + 12);
                 return new Uint8Array(buffer, tableOffset, tableLength);
@@ -1681,11 +1651,7 @@
         return builder(rules, glyphMap);
     }
 
-    function writeGSUBLookupList(writer, lookups) {
-        const start = writer.getPointer();
-        const writeLookups = WriterUtils.writeOffsetList(writer, start, lookups, writeGSUBLookupTable);
-        writeLookups();
-    }
+
 
     const GSUB_WRITERS = {
         1: writeGSUBLookupType1,
@@ -1778,7 +1744,7 @@
 
         const writeScripts = WriterUtils.writeSingleOffset(writer, 0, (w) => WriterUtils.writeScriptList(w, scripts));
         const writeFeatures = WriterUtils.writeSingleOffset(writer, 0, (w) => WriterUtils.writeFeatureList(w, features));
-        const writeLookups = WriterUtils.writeSingleOffset(writer, 0, (w) => writeGSUBLookupList(w, lookups));
+        const writeLookups = WriterUtils.writeSingleOffset(writer, 0, (w) => WriterUtils.writeLookupList(w, lookups, writeGSUBLookupTable));
 
         writeScripts();
         writeFeatures();
