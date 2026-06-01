@@ -341,14 +341,14 @@
         }
     }
 
-    function buildDigitGroupingGSUBTable(font, glyphMap, originalGSUBLookupBlobs, options = {}) {
-        const digitRegex = /^(zero|one|two|three|four|five|six|seven|eight|nine)(\.1)?(\.tnum)?(\.sc)?(\.soft)?$/i;
-        const digitGlyphs = Object.keys(glyphMap).filter(name => digitRegex.test(name));
-        const digitGlyphIds = digitGlyphs.map(name => glyphMap[name]).filter(id => id !== undefined && id !== -1);
-        if (digitGlyphIds.length === 0) {
-             throw new Error("No digit glyphs found in font");
-        }
-
+    /**
+     * Builds the GSUB Lookup for date avoidance (preventing YYYYMMDD date grouping).
+     * 
+     * Uses GSUB Lookup Type 8 (Reverse Chaining Contextual Single Substitution).
+     * Since Lookup Type 8 processes characters right-to-left, the rules are evaluated
+     * starting from the rightmost digit of the date pattern and cascading leftwards.
+     */
+    function buildDateAvoidanceLookup(digitGlyphs, glyphMap) {
         const getDigitGlyphsForValues = (values) => {
             const valStrings = values.map(v => ['zero', 'one', 'two', 'three', 'four', 'five', 'six', 'seven', 'eight', 'nine'][v]);
             return digitGlyphs.filter(name => {
@@ -356,10 +356,88 @@
                 return valStrings.includes(baseName.toLowerCase());
             });
         };
-        const D_Y1 = getDigitGlyphsForValues([1, 2]);
-        const D_M1 = getDigitGlyphsForValues([0, 1]);
-        const D_D1 = getDigitGlyphsForValues([0, 1, 2, 3]);
+
+        const D_Y1 = getDigitGlyphsForValues([1, 2]); // First digit of Year (1 or 2)
+        const D_M1 = getDigitGlyphsForValues([0, 1]); // First digit of Month (0 or 1)
+        const D_D1 = getDigitGlyphsForValues([0, 1, 2, 3]); // First digit of Day (0, 1, 2, 3)
         const D_any = digitGlyphs;
+
+        const C = [GLYPH_CAPTURE];
+        const I = [GLYPH_IGNORE_CAPTURE];
+
+        // GSUB Lookup Type 8 (Reverse Chaining Contextual Single Substitution) requires
+        // the backtrack array to be specified in reverse order (nearest to target first).
+        // To make rules readable, we write backtrackLTR in logical reading order (left-to-right)
+        // and reverse it when constructing the rule object.
+        const makeAvoidRuleLTR = (backtrackLTR, lookahead, substituteTo) => ({
+            backtrack: [...backtrackLTR].reverse(),
+            lookahead,
+            coverage: [GLYPH_CAPTURE],
+            substitutions: {
+                [GLYPH_CAPTURE]: substituteTo
+            }
+        });
+
+        const rules = [
+            // --- BOUNDARY GUARDS ---
+            // If the YYYYMMDD pattern is part of a longer sequence of digits (e.g., 9+ digits),
+            // we must NOT apply date avoidance. These two rules match 9-digit sequences and
+            // preserve GLYPH_CAPTURE (noop) so that standard grouping rules can apply to them.
+            
+            // 0. Boundary Guard: 9+ digits with extra digit before YYYYMMDD (e.g. dYYYYMMDD)
+            makeAvoidRuleLTR([D_any, D_Y1, C, D_any, C, D_any, C, D_any, C, D_M1, C, D_any, C, D_D1, C, D_any], [], GLYPH_CAPTURE),
+            
+            // 1. Boundary Guard: 9+ digits with extra digit after YYYYMMDD (e.g. YYYYMMDDd)
+            makeAvoidRuleLTR([D_Y1, C, D_any, C, D_any, C, D_any, C, D_M1, C, D_any, C, D_D1, C, D_any], [D_any], GLYPH_CAPTURE),
+
+            // --- YYYYMMDD DATE DETECTOR & CASCADING REPLACEMENT ---
+            // These rules match a valid 8-digit date and replace all GLYPH_CAPTUREs with
+            // GLYPH_IGNORE_CAPTURE. Since GSUB Lookup Type 8 processes the string from right to left
+            // (reverse order), the rules cascade from right to left.
+
+            // 2. Rightmost capture (after DD): Initiates the cascade if preceded by YYYYMMDD.
+            // Matches: Y1 C Y2 C Y3 C Y4 C M1 C M2 C D1 C D2 <TARGET>
+            makeAvoidRuleLTR([D_Y1, C, D_any, C, D_any, C, D_any, C, D_M1, C, D_any, C, D_D1, C, D_any], [], GLYPH_IGNORE_CAPTURE),
+
+            // 3. Capture between D1 and D2: Matches if preceded by Y1..D1 and followed by D2 + Ignored capture.
+            // Matches: Y1 C Y2 C Y3 C Y4 C M1 C M2 C D1 <TARGET> D2 I
+            makeAvoidRuleLTR([D_Y1, C, D_any, C, D_any, C, D_any, C, D_M1, C, D_any, C, D_D1], [D_any, I], GLYPH_IGNORE_CAPTURE),
+
+            // 4. Capture between M2 and D1: Matches if preceded by Y1..M2 and followed by D1 + I + D2 + I.
+            // Matches: Y1 C Y2 C Y3 C Y4 C M1 C M2 <TARGET> D1 I D2 I
+            makeAvoidRuleLTR([D_Y1, C, D_any, C, D_any, C, D_any, C, D_M1, C, D_any], [D_D1, I, D_any, I], GLYPH_IGNORE_CAPTURE),
+
+            // 5. Capture between M1 and M2: Matches if preceded by Y1..M1 and followed by M2 + I + D1 + I + D2 + I.
+            // Matches: Y1 C Y2 C Y3 C Y4 C M1 <TARGET> M2 I D1 I D2 I
+            makeAvoidRuleLTR([D_Y1, C, D_any, C, D_any, C, D_any, C, D_M1], [D_any, I, D_D1, I, D_any, I], GLYPH_IGNORE_CAPTURE),
+
+            // 6. Capture between Y4 and M1: Matches if preceded by Y1..Y4 and followed by M1 + I + M2 + I + D1 + I + D2 + I.
+            // Matches: Y1 C Y2 C Y3 C Y4 <TARGET> M1 I M2 I D1 I D2 I
+            makeAvoidRuleLTR([D_Y1, C, D_any, C, D_any, C, D_any], [D_M1, I, D_any, I, D_D1, I, D_any, I], GLYPH_IGNORE_CAPTURE),
+
+            // 7. Capture between Y3 and Y4: Matches if preceded by Y1..Y3 and followed by Y4 + I + M1 + I + M2 + I + D1 + I + D2 + I.
+            // Matches: Y1 C Y2 C Y3 <TARGET> Y4 I M1 I M2 I D1 I D2 I
+            makeAvoidRuleLTR([D_Y1, C, D_any, C, D_any], [D_any, I, D_M1, I, D_any, I, D_D1, I, D_any, I], GLYPH_IGNORE_CAPTURE),
+
+            // 8. Capture between Y2 and Y3: Matches if preceded by Y1..Y2 and followed by Y3 + I + Y4 + I + M1 + I + M2 + I + D1 + I + D2 + I.
+            // Matches: Y1 C Y2 <TARGET> Y3 I Y4 I M1 I M2 I D1 I D2 I
+            makeAvoidRuleLTR([D_Y1, C, D_any], [D_any, I, D_any, I, D_M1, I, D_any, I, D_D1, I, D_any, I], GLYPH_IGNORE_CAPTURE),
+
+            // 9. Capture between Y1 and Y2: Matches if preceded by Y1 and followed by Y2 + I + Y3 + I + Y4 + I + M1 + I + M2 + I + D1 + I + D2 + I.
+            // Matches: Y1 <TARGET> Y2 I Y3 I Y4 I M1 I M2 I D1 I D2 I
+            makeAvoidRuleLTR([D_Y1], [D_any, I, D_any, I, D_any, I, D_M1, I, D_any, I, D_D1, I, D_any, I], GLYPH_IGNORE_CAPTURE)
+        ];
+
+        return buildGSUBLookup(8, rules, glyphMap);
+    }
+
+    function buildDigitGroupingGSUBTable(font, glyphMap, originalGSUBLookupBlobs, options = {}) {
+        const digitRegex = /^(zero|one|two|three|four|five|six|seven|eight|nine)(\.1)?(\.tnum)?(\.sc)?(\.soft)?$/i;
+        const digitGlyphs = Object.keys(glyphMap).filter(name => digitRegex.test(name));
+        const digitGlyphIds = digitGlyphs.map(name => glyphMap[name]).filter(id => id !== undefined && id !== -1);
+        if (digitGlyphIds.length === 0) {
+             throw new Error("No digit glyphs found in font");
+        }
 
         const featuresConfig = Object.assign({
             space: 'dgsp',
@@ -414,32 +492,7 @@
 
         const lookup3 = buildGSUBLookup(4, { substitutions: sharedSubstitutions }, glyphMap);
 
-        const C = [GLYPH_CAPTURE];
-        const I = [GLYPH_IGNORE_CAPTURE];
-
-        const makeAvoidRule = (backtrack, lookahead, substituteTo) => ({
-            backtrack,
-            lookahead,
-            coverage: [GLYPH_CAPTURE],
-            substitutions: {
-                [GLYPH_CAPTURE]: substituteTo
-            }
-        });
-
-        const rules_date_avoid = [
-            makeAvoidRule([D_any, C, D_D1, C, D_any, C, D_M1, C, D_any, C, D_any, C, D_any, C, D_Y1, D_any], [], GLYPH_CAPTURE),
-            makeAvoidRule([D_any, C, D_D1, C, D_any, C, D_M1, C, D_any, C, D_any, C, D_any, C, D_Y1], [D_any], GLYPH_CAPTURE),
-            makeAvoidRule([D_any, C, D_D1, C, D_any, C, D_M1, C, D_any, C, D_any, C, D_any, C, D_Y1], [], GLYPH_IGNORE_CAPTURE),
-            makeAvoidRule([D_D1, C, D_any, C, D_M1, C, D_any, C, D_any, C, D_any, C, D_Y1], [D_any, I], GLYPH_IGNORE_CAPTURE),
-            makeAvoidRule([D_any, C, D_M1, C, D_any, C, D_any, C, D_any, C, D_Y1], [D_D1, I, D_any, I], GLYPH_IGNORE_CAPTURE),
-            makeAvoidRule([D_M1, C, D_any, C, D_any, C, D_any, C, D_Y1], [D_any, I, D_D1, I, D_any, I], GLYPH_IGNORE_CAPTURE),
-            makeAvoidRule([D_any, C, D_any, C, D_any, C, D_Y1], [D_M1, I, D_any, I, D_D1, I, D_any, I], GLYPH_IGNORE_CAPTURE),
-            makeAvoidRule([D_any, C, D_any, C, D_Y1], [D_any, I, D_M1, I, D_any, I, D_D1, I, D_any, I], GLYPH_IGNORE_CAPTURE),
-            makeAvoidRule([D_any, C, D_Y1], [D_any, I, D_any, I, D_M1, I, D_any, I, D_D1, I, D_any, I], GLYPH_IGNORE_CAPTURE),
-            makeAvoidRule([D_Y1], [D_any, I, D_any, I, D_any, I, D_M1, I, D_any, I, D_D1, I, D_any, I], GLYPH_IGNORE_CAPTURE)
-        ];
-
-        const lookup_date_avoid = buildGSUBLookup(8, rules_date_avoid, glyphMap);
+        const lookup_date_avoid = buildDateAvoidanceLookup(digitGlyphs, glyphMap);
 
         const sharedSubstitutions_ignore = {};
         digitGlyphs.forEach(name => {

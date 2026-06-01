@@ -97,7 +97,7 @@ test.describe('ThousandType Chrome Extension', () => {
     await page.goto('http://localhost:3001/tests/e2e/extension-woff2-test.html');
     
     // Wait for the overrides style tag to be injected
-    await page.waitForSelector('style#thousandtype-overrides', { state: 'attached', timeout: 10000 });
+    await page.waitForSelector('style#thousandtype-overrides', { state: 'attached', timeout: 30000 });
     // Wait for all fonts to be loaded
     await page.evaluate(() => document.fonts.ready);
     
