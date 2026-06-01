@@ -104,7 +104,7 @@ window.FontFace = function PatchedFontFace(family, source, descriptors) {
   }
 
   const instance = new OriginalFontFace(family, source, descriptors);
-  
+
   // Store metadata
   instance.__tt_family = family;
   instance.__tt_source = source;
@@ -142,21 +142,21 @@ FontFace.prototype.load = function() {
           const base64Buffer = arrayBufferToBase64(this.__tt_fontBuffer);
           patchedBuffer = await requestPatch({ buffer: base64Buffer });
         }
-        
+
         const blob = new Blob([patchedBuffer], { type: 'font/woff2' });
         const blobUrl = URL.createObjectURL(blob);
-        
+
         const patchedFont = new OriginalFontFace(
           this.__tt_family,
           `url("${blobUrl}")`,
           this.__tt_descriptors
         );
-        
+
         await patchedFont.load();
-        
+
         originalToPatched.set(this, patchedFont);
         patchedToOriginal.set(patchedFont, this);
-        
+
         // If this original font was already added to document.fonts,
         // we swap it with the patched font!
         if (originalFontsSet.has(this)) {
@@ -169,7 +169,7 @@ FontFace.prototype.load = function() {
         await originalFontFaceLoad.call(this);
       }
     })();
-    
+
     return this.__tt_patchPromise.then(() => this);
   }
 
@@ -185,7 +185,7 @@ FontFaceSetProto.add = function(font) {
   }
 
   originalFontsSet.add(font);
-  
+
   const patched = originalToPatched.get(font);
   if (patched) {
     originalAdd.call(this, patched);
@@ -261,19 +261,19 @@ async function patchSrcString(srcVal, stylesheetUrl) {
   let match;
   let newSrcVal = srcVal;
   const urlsToPatch = [];
-  
+
   while ((match = urlRegex.exec(srcVal)) !== null) {
     urlsToPatch.push(match[1]);
   }
-  
+
   for (const fontUrl of urlsToPatch) {
     try {
       const absoluteUrl = new URL(fontUrl, stylesheetUrl).href;
       const patchedBuffer = await requestPatch({ url: absoluteUrl });
-      
+
       const blob = new Blob([patchedBuffer], { type: 'font/woff2' });
       const blobUrl = URL.createObjectURL(blob);
-      
+
       const escapedUrl = fontUrl.replace(/[-/\\^$*+?.()|[\]{}]/g, '\\$&');
       newSrcVal = newSrcVal.replace(new RegExp(`url\\(['"]?${escapedUrl}['"]?\\)`, 'g'), `url("${blobUrl}")`);
     } catch (err) {
@@ -287,7 +287,7 @@ async function processCSS(cssText, stylesheetUrl) {
   const fontFaceRegex = /@font-face\s*\{([^}]+)\}/gi;
   let match;
   const promises = [];
-  
+
   while ((match = fontFaceRegex.exec(cssText)) !== null) {
     const blockContent = match[1];
     promises.push((async () => {
@@ -307,7 +307,7 @@ async function processCSS(cssText, stylesheetUrl) {
       return null;
     })());
   }
-  
+
   const results = await Promise.all(promises);
   return results.filter(Boolean).join('\n');
 }

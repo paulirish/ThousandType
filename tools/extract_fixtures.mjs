@@ -45,28 +45,28 @@ global.it = function(name, fn) {
     // Process captured assertions
     capturedAssertions.forEach(assertion => {
         const isArray = (v) => Array.isArray(v) || v instanceof Uint8Array || (v && typeof v === 'object' && 'length' in v && typeof v[0] === 'number');
-        
+
         if (assertion.type === 'deepEqual') {
             const { actual, expected } = assertion;
-            
+
             // Let's see if this is a writing assertion or parsing assertion
             const expectedIsArray = isArray(expected);
             const actualIsArray = isArray(actual);
-            
+
             if (expectedIsArray && actualIsArray) {
                 // Writing test
                 // Let's convert actual/expected to standard array of numbers if they are TypedArrays
                 const expectedArr = Array.from(expected);
                 const actualArr = Array.from(actual);
-                
+
                 let input = lastMakeInput;
                 let subtableOnly = false;
-                
+
                 if (lastMakeLookupArgs) {
                     input = lastMakeLookupArgs.data;
                     subtableOnly = true;
                 }
-                
+
                 allFixtures.push({
                     table: currentTable,
                     testName: `${currentDescribe} > ${name}`,
@@ -81,7 +81,7 @@ global.it = function(name, fn) {
                 let hexStr = '';
                 let subtableOnly = false;
                 let lookupType = undefined;
-                
+
                 if (lastParseLookupArgs) {
                     hexStr = lastParseLookupArgs.subTableData.replace(/\s+/g, '');
                     subtableOnly = true;
@@ -94,7 +94,7 @@ global.it = function(name, fn) {
                         hexStr = lastUnhex.input.replace(/\s+/g, '');
                     }
                 }
-                
+
                 allFixtures.push({
                     table: currentTable,
                     testName: `${currentDescribe} > ${name}`,
@@ -136,15 +136,15 @@ async function extractFromFile(specRelativePath, tableTag) {
     content = content.replace(/import\s+assert\s+from\s+['"]assert['"];/g, `import assert from './mock_assert.mjs';`);
     content = content.replace(/import\s+\{\s*unhex\s*,\s*unhexArray\s*\}\s+from\s+['"]\.\.\/testutil\.mjs['"];/g, `import { unhex, unhexArray } from './temp_testutil.mjs';`);
     content = content.replace(/import\s+\{\s*unhex\s*\}\s+from\s+['"]\.\.\/testutil\.mjs['"];/g, `import { unhex } from './temp_testutil.mjs';`);
-    
+
     // Rewrite source table import to use workspace submodule path
     content = content.replace(/from\s+['"]\.\.\/\.\.\/src\/tables\/(gsub|gpos|gdef)\.mjs['"]/g, `from '../submodules/opentype.js/src/tables/$1.mjs'`);
 
     // Rewrite parseLookup and makeLookup definitions to register their arguments
-    content = content.replace(/function\s+parseLookup\s*\(\s*lookupType\s*,\s*subTableData\s*\)\s*\{/g, 
+    content = content.replace(/function\s+parseLookup\s*\(\s*lookupType\s*,\s*subTableData\s*\)\s*\{/g,
         `function parseLookup(lookupType, subTableData) { global.interceptParseLookup(lookupType, subTableData);`);
-        
-    content = content.replace(/function\s+makeLookup\s*\(\s*lookupType\s*,\s*data\s*\)\s*\{/g, 
+
+    content = content.replace(/function\s+makeLookup\s*\(\s*lookupType\s*,\s*data\s*\)\s*\{/g,
         `function makeLookup(lookupType, data) { global.interceptMakeLookup(lookupType, data);`);
 
     // Write to a temp file in scratch
@@ -156,7 +156,7 @@ async function extractFromFile(specRelativePath, tableTag) {
         // Dynamically import the temp file to run tests
         const moduleUrl = `file://${tempFilePath}`;
         const mod = await import(moduleUrl);
-        
+
         // Wrap make on the table module if it has one to track make input
         if (mod.default && mod.default.make) {
             const realMake = mod.default.make;

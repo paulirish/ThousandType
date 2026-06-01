@@ -102,16 +102,16 @@
 
     function writeScriptTable(writer, script) {
         const start = writer.getPointer();
-        
+
         let writeDefaultLangSys = null;
         if (script.defaultLangSys) {
             writeDefaultLangSys = writeSingleOffset(writer, start, (w) => writeLangSys(w, script.defaultLangSys));
         } else {
             writer.addUShort(0);
         }
-        
+
         writer.addUShort(script.langSysRecords.length);
-        
+
         const writeLangSysRecords = [];
         script.langSysRecords.forEach(ls => {
              writer.addTag(ls.tag);

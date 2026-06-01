@@ -46,10 +46,10 @@ def compare_table_fields(table_tag, fields):
     if table_tag not in pat_font:
         print(f"  {table_tag} not in patched")
         return
-    
+
     orig_table = orig_font[table_tag]
     pat_table = pat_font[table_tag]
-    
+
     for field in fields:
         orig_val = getattr(orig_table, field, None)
         pat_val = getattr(pat_table, field, None)
