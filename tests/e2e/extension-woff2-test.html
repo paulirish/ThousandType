@@ -1,0 +1,38 @@
+<!DOCTYPE html>
+<html lang="en">
+<head>
+  <meta charset="UTF-8">
+  <title>Extension WOFF2 Overriding Test</title>
+  <style>
+    @font-face {
+      font-family: 'TestWOFF2Font';
+      src: url('../../test_fonts/Roboto-Regular.woff2') format('woff2');
+    }
+    .text-normal {
+      font-family: 'TestWOFF2Font';
+      font-size: 32px;
+      font-feature-settings: "calt" 0;
+      display: inline-block;
+    }
+    .text-grouped {
+      font-family: 'TestWOFF2Font';
+      font-size: 32px;
+      font-feature-settings: "dgsp" 1;
+      display: inline-block;
+    }
+  </style>
+</head>
+<body>
+  <div id="normal" class="text-normal">123456789 </div>
+  <br>
+  <div id="grouped" class="text-grouped">123456789 </div>
+  
+  <script>
+    window.getMeasurements = () => {
+      const normalWidth = document.getElementById('normal').getBoundingClientRect().width;
+      const groupedWidth = document.getElementById('grouped').getBoundingClientRect().width;
+      return { normalWidth, groupedWidth, diff: groupedWidth - normalWidth };
+    };
+  </script>
+</body>
+</html>

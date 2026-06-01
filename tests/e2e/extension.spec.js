@@ -18,6 +18,9 @@ test.describe('ThousandType Chrome Extension', () => {
         '--disable-setuid-sandbox'
       ]
     });
+    context.on('serviceworker', worker => {
+      worker.on('console', msg => console.log('SW BROWSER:', msg.text()));
+    });
     page = context.pages()[0] || await context.newPage();
     
     // Log console messages from page
@@ -26,6 +29,23 @@ test.describe('ThousandType Chrome Extension', () => {
   });
 
   test.afterEach(async () => {
+    if (page) {
+      try {
+        const logs = await page.evaluate(async () => {
+          if (typeof window.__getThousandTypeSWLogs === 'function') {
+            return await window.__getThousandTypeSWLogs();
+          }
+          return null;
+        });
+        if (logs) {
+          console.log("=== SERVICE WORKER LOGS FROM STORAGE ===");
+          logs.forEach(log => console.log(`[SW-STORE] [${log.type}]`, log.text));
+          console.log("=========================================");
+        }
+      } catch (e) {
+        console.warn("Could not retrieve SW logs in afterEach (likely page closed or context error):", e.message);
+      }
+    }
     if (context) {
       await context.close();
     }
@@ -52,9 +72,46 @@ test.describe('ThousandType Chrome Extension', () => {
     // Load the custom CSS test page
     await page.goto('http://localhost:3001/tests/e2e/extension-css-test.html');
     
-    // Wait for the font to load and render
-    await page.waitForTimeout(2000); // Give it some time to fetch, patch, and reload
+    // Wait for the overrides style tag to be injected
+    await page.waitForSelector('style#thousandtype-overrides', { state: 'attached', timeout: 10000 });
+    // Wait for all fonts to be loaded
+    await page.evaluate(() => document.fonts.ready);
     
+    // Check measurements
+    const measurements = await page.evaluate(() => {
+      if (typeof window.getMeasurements === 'function') {
+        return window.getMeasurements();
+      }
+      return null;
+    });
+    
+    console.log('Measurements on page:', measurements);
+    
+    expect(measurements).not.toBeNull();
+    // In a patched font, grouped width should be wider than normal width due to space separator glyphs inserted!
+    expect(measurements.diff).toBeGreaterThan(5); // At 32px, two space separators will add ~10-20px
+  });
+
+  test('should patch CSS @font-face rules with WOFF2 source', async () => {
+    // Load the custom WOFF2 CSS test page
+    await page.goto('http://localhost:3001/tests/e2e/extension-woff2-test.html');
+    
+    // Wait for the overrides style tag to be injected
+    await page.waitForSelector('style#thousandtype-overrides', { state: 'attached', timeout: 10000 });
+    // Wait for all fonts to be loaded
+    await page.evaluate(() => document.fonts.ready);
+    
+    // Check fonts status
+    const fontStatus = await page.evaluate(async () => {
+      await document.fonts.ready;
+      return Array.from(document.fonts).map(f => ({
+        family: f.family,
+        status: f.status,
+        src: f.src
+      }));
+    });
+    console.log('Fonts status on page:', fontStatus);
+
     // Check measurements
     const measurements = await page.evaluate(() => {
       if (typeof window.getMeasurements === 'function') {
