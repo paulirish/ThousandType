@@ -5,7 +5,7 @@ const path = require('node:path');
 const opentype = require('opentype.js');
 const DigitGrouper = require('../../digitgrouper.js');
 
-test('WOFF2 Support', async () => {
+test('WOFF2 Support (Default: Bypasses Recompression)', async () => {
     const woff2Buffer = fs.readFileSync(path.join(__dirname, '../../test_fonts/Roboto-Regular.woff2'));
     const arrayBuffer = woff2Buffer.buffer.slice(woff2Buffer.byteOffset, woff2Buffer.byteOffset + woff2Buffer.byteLength);
 
@@ -14,16 +14,30 @@ test('WOFF2 Support', async () => {
     const view = new DataView(patchedBuffer);
     const signature = String.fromCharCode(view.getUint8(0), view.getUint8(1), view.getUint8(2), view.getUint8(3));
 
-    let parseBuffer = patchedBuffer;
-    if (signature === 'wOF2') {
-        const wawoff2 = require('wawoff2');
-        const decompressed = await wawoff2.decompress(new Uint8Array(patchedBuffer));
-        parseBuffer = decompressed.buffer.slice(decompressed.byteOffset, decompressed.byteOffset + decompressed.byteLength);
-    }
+    assert.notStrictEqual(signature, 'wOF2', 'Output is decompressed SFNT (TTF/OTF) by default.');
+    
+    // Assert it parses directly as a valid OpenType font
+    const font = opentype.parse(patchedBuffer);
+    assert.ok(font, 'Patched buffer is a valid parsed font directly.');
+});
+
+test('WOFF2 Support (With Explicit Recompression)', async () => {
+    const woff2Buffer = fs.readFileSync(path.join(__dirname, '../../test_fonts/Roboto-Regular.woff2'));
+    const arrayBuffer = woff2Buffer.buffer.slice(woff2Buffer.byteOffset, woff2Buffer.byteOffset + woff2Buffer.byteLength);
+
+    const patchedBuffer = await DigitGrouper.patchFontAsync(arrayBuffer, { recompress: true });
+
+    const view = new DataView(patchedBuffer);
+    const signature = String.fromCharCode(view.getUint8(0), view.getUint8(1), view.getUint8(2), view.getUint8(3));
+
+    assert.strictEqual(signature, 'wOF2', 'Output is compressed WOFF2 when recompress is true.');
+
+    const wawoff2 = require('wawoff2');
+    const decompressed = await wawoff2.decompress(new Uint8Array(patchedBuffer));
+    const parseBuffer = decompressed.buffer.slice(decompressed.byteOffset, decompressed.byteOffset + decompressed.byteLength);
 
     const font = opentype.parse(parseBuffer);
-    assert.ok(font, 'WOFF2 patched and result is a valid font.');
-    assert.strictEqual(signature, 'wOF2', 'Output is still WOFF2.');
+    assert.ok(font, 'WOFF2 patched and result is a valid decompressed font.');
 });
 
 test('Robust Merging & Rule Verification', () => {
