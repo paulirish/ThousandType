@@ -1477,7 +1477,7 @@
         performance.mark('patchFontAsync:innerPatch:end');
         measureAndLog('patchFontAsync:innerPatch', 'patchFontAsync:innerPatch:start', 'patchFontAsync:innerPatch:end');
 
-        if (isWoff2) {
+        if (isWoff2 && options.recompress === true) {
             performance.mark('patchFontAsync:compress:start');
             const recompressed = await wawoff2.compress(new Uint8Array(patchedBuffer));
             performance.mark('patchFontAsync:compress:end');
