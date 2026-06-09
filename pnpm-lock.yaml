@@ -9,8 +9,8 @@ importers:
   .:
     dependencies:
       opentype.js:
-        specifier: file:submodules/opentype.js
-        version: file:submodules/opentype.js
+        specifier: link:./third_party/opentype.js
+        version: link:third_party/opentype.js
       wawoff2:
         specifier: ^2.0.1
         version: 2.0.1
@@ -198,10 +198,6 @@ packages:
     engines: {node: ^8.16.0 || ^10.6.0 || >=11.0.0}
     os: [darwin]
 
-  opentype.js@file:submodules/opentype.js:
-    resolution: {directory: submodules/opentype.js, type: directory}
-    hasBin: true
-
   playwright-core@1.60.0:
     resolution: {integrity: sha512-9bW6zvX/m0lEbgTKJ6YppOKx8H3VOPBMOCFh2irXFOT4BbHgrx5hPjwJYLT40Lu+4qtD36qKc/Hn56StUW57IA==}
     engines: {node: '>=18'}
@@ -333,8 +329,6 @@ snapshots:
 
   fsevents@2.3.2:
     optional: true
-
-  opentype.js@file:submodules/opentype.js: {}
 
   playwright-core@1.60.0: {}
 

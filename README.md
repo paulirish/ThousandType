@@ -76,3 +76,23 @@ python3 -m http.server 3001
 
 The library manually constructs the binary GPOS table because `opentype.js`'s default writer does not support complex GPOS lookups (specifically Type 8). It then injects this table into the font file structure. Monospace fonts are handled specially by either GPOS shifts (with 0-width space/underscore separators) or GSUB alternate character substitutions (for terminals).
 
+## Maintainer Notes: Vendored `opentype.js`
+
+To achieve fast CFF serialization and subroutines support, this repository vendors a custom patched build of `opentype.js` in `third_party/opentype.js/`.
+
+### Viewing patches
+You can print the exact diff of our custom patches compared to the clean upstream version:
+```bash
+pnpm run opentype:diff
+```
+
+### Making changes to the fork
+1. The sources of the fork are maintained under `submodules/opentype.js`. Make any source-level edits inside that directory.
+2. Commit your source edits in the submodule repository.
+3. Re-build and update the vendored package files:
+   ```bash
+   pnpm run opentype:build
+   ```
+4. Commit the modified submodule reference and the updated built files in `third_party/opentype.js/dist/`.
+
+
