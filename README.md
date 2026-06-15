@@ -80,19 +80,25 @@ The library manually constructs the binary GPOS table because `opentype.js`'s de
 
 To achieve fast CFF serialization and subroutines support, this repository vendors a custom patched build of `opentype.js` in `third_party/opentype.js/`.
 
+The source of truth for our patches is maintained in the Git submodule at `submodules/opentype.js` under the `patched` branch, while clean upstream is on the `master` branch.
+
 ### Viewing patches
-You can print the exact diff of our custom patches compared to the clean upstream version:
+You can print the exact diff of our custom patches compared to the clean upstream version at any time (even if you have uncommitted edits in the submodule):
 ```bash
-pnpm run opentype:diff
+pnpm run opentype:diff-upstream
 ```
 
 ### Making changes to the fork
-1. The sources of the fork are maintained under `submodules/opentype.js`. Make any source-level edits inside that directory.
-2. Commit your source edits in the submodule repository.
-3. Re-build and update the vendored package files:
+1. Make any source-level edits inside the submodule directory `submodules/opentype.js/src/` (make sure you are on the `patched` branch!).
+2. Compile and update the active vendored package files in `third_party/`:
    ```bash
-   pnpm run opentype:build
+   pnpm run opentype:build-patched
    ```
-4. Commit the modified submodule reference and the updated built files in `third_party/opentype.js/dist/`.
+3. (Optional) If you want to temporarily disable our patches and restore `third_party/` to clean upstream for testing:
+   ```bash
+   pnpm run opentype:build-upstream
+   ```
+4. Commit your source edits in the submodule repository.
+5. Commit the updated submodule reference and the updated built files in `third_party/opentype.js/dist/` in the main repository.
 
 

@@ -4,87 +4,74 @@ const os = require('os');
 const { execSync } = require('child_process');
 
 function stripCommentsAndFormatting(content) {
-  // Strip single-line comments, especially those with paths
   return content
-    .replace(/^\s*\/\/.*$/gm, '')
-    // Strip carriage returns for consistency
-    .replace(/\r\n/g, '\n')
-    // Strip trailing whitespace
-    .replace(/[ \t]+$/gm, '')
-    // Strip multiple consecutive blank lines
-    .replace(/\n{2,}/g, '\n\n');
+    .replace(/^\s*\/\/.*$/gm, '') // Strip single-line comments
+    .replace(/\r\n/g, '\n')       // Consistent newlines
+    .replace(/[ \t]+$/gm, '')     // Strip trailing spaces
+    .replace(/\n{2,}/g, '\n\n');   // Strip consecutive blank lines
 }
 
 async function main() {
-  const cleanCommit = '5d65b6d';
+  const cleanRef = 'master'; // Clean upstream branch
+  const patchedRef = 'current'; // Compare against whatever is currently in the submodule (committed or uncommitted)
+
   const files = [
     {
-      name: 'opentype.js',
-      localPath: path.resolve(__dirname, '../third_party/opentype.js/dist/opentype.js')
+      name: 'opentype.js'
     },
     {
-      name: 'opentype.module.js',
-      localPath: path.resolve(__dirname, '../third_party/opentype.js/dist/opentype.module.js')
+      name: 'opentype.module.js'
     }
   ];
 
   const tempDir = fs.mkdtempSync(path.join(os.tmpdir(), 'opentype-diff-'));
-  const submodulesPath = path.resolve(__dirname, '../submodules/opentype.js');
+  const buildScriptPath = path.resolve(__dirname, 'build-opentype.js');
 
-  if (!fs.existsSync(submodulesPath)) {
-    console.error(`Submodule path not found: ${submodulesPath}`);
-    console.error(`Please make sure you have the submodule cloned to generate the clean base.`);
-    process.exit(1);
-  }
+  const cleanOutDir = path.join(tempDir, 'clean');
+  const patchedOutDir = path.join(tempDir, 'patched');
 
   try {
-    console.log(`Extracting clean sources from submodule at commit ${cleanCommit}...`);
-    // Extract src directory from cleanCommit ref of submodule
-    execSync(`git -C "${submodulesPath}" archive ${cleanCommit} src | tar -x -C "${tempDir}"`);
-
-    console.log('Compiling clean upstream builds using local esbuild...');
-    
-    // Build UMD version
-    const umdFooter = `(function (root, factory) { if (typeof define === 'function' && define.amd)define(factory); else if (typeof module === 'object' && module.exports)module.exports = factory(); else root.opentype = factory(); }(typeof self !== 'undefined' ? self : this, () => ({...opentype,'default':opentype})));`;
-    execSync(`npx esbuild "${tempDir}/src/opentype.mjs" --bundle --target=es2018 --format=iife --global-name=opentype --define:DEBUG=false --footer:js="${umdFooter}" --outfile="${tempDir}/opentype.js"`, {
-      stdio: 'ignore'
+    console.log(`[diff-opentype] Compiling clean upstream (${cleanRef}) into temp directory...`);
+    execSync(`node "${buildScriptPath}" --ref "${cleanRef}" --outdir "${cleanOutDir}"`, {
+      stdio: 'ignore' // Suppress build output to keep diff output clean
     });
 
-    // Build ESM version
-    execSync(`npx esbuild "${tempDir}/src/opentype.mjs" --bundle --target=es2018 --format=esm --define:DEBUG=false --outfile="${tempDir}/opentype.module.js"`, {
+    console.log(`[diff-opentype] Compiling current patched state (${patchedRef}) into temp directory...`);
+    execSync(`node "${buildScriptPath}" --ref "${patchedRef}" --outdir "${patchedOutDir}"`, {
       stdio: 'ignore'
     });
 
     for (const file of files) {
-      console.log(`\n=== Diff for ${file.name} (Clean ${cleanCommit} vs Patched) ===`);
-      
-      if (!fs.existsSync(file.localPath)) {
-        console.error(`Local file not found: ${file.localPath}`);
+      const cleanFilePath = path.join(cleanOutDir, file.name);
+      const patchedFilePath = path.join(patchedOutDir, file.name);
+
+      console.log(`\n=== Diff for ${file.name} (Clean Upstream vs Patched) ===`);
+
+      if (!fs.existsSync(cleanFilePath) || !fs.existsSync(patchedFilePath)) {
+        console.error(`Error: Could not find compiled files for ${file.name}.`);
         continue;
       }
 
-      // Read, strip comments, and write to clean temp paths for diffing
-      const cleanBaseContent = stripCommentsAndFormatting(fs.readFileSync(path.join(tempDir, file.name), 'utf8'));
-      const localPatchedContent = stripCommentsAndFormatting(fs.readFileSync(file.localPath, 'utf8'));
+      // Read, strip comments, and write to temp paths for diffing
+      const cleanBaseContent = stripCommentsAndFormatting(fs.readFileSync(cleanFilePath, 'utf8'));
+      const localPatchedContent = stripCommentsAndFormatting(fs.readFileSync(patchedFilePath, 'utf8'));
 
-      const tempCleanPath = path.join(tempDir, `clean-${file.name}`);
-      const tempPatchedPath = path.join(tempDir, `patched-${file.name}`);
+      const tempCleanPath = path.join(tempDir, `diff-clean-${file.name}`);
+      const tempPatchedPath = path.join(tempDir, `diff-patched-${file.name}`);
 
       fs.writeFileSync(tempCleanPath, cleanBaseContent, 'utf8');
       fs.writeFileSync(tempPatchedPath, localPatchedContent, 'utf8');
 
       // Use git diff --no-index to generate a nice diff
       try {
-        const diffOutput = execSync(`git diff --no-index --color "${tempCleanPath}" "${tempPatchedPath}"`, {
-          encoding: 'utf8',
+        execSync(`git diff --no-index --color "${tempCleanPath}" "${tempPatchedPath}"`, {
+          stdio: 'inherit',
           maxBuffer: 10 * 1024 * 1024 // 10MB buffer
         });
         console.log('No changes found.');
       } catch (error) {
         // git diff exits with 1 when there are differences, which execSync throws as an error.
-        if (error.status === 1) {
-          console.log(error.stdout);
-        } else {
+        if (error.status !== 1) {
           console.error(`Error running git diff: ${error.message}`);
         }
       }
