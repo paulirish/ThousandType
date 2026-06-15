@@ -8,8 +8,9 @@
     "test": "node --test tests/unit/*.test.js",
     "test:playwright": "pnpm run build:extension && playwright test",
     "benchmark": "node tools/benchmark.js",
-    "opentype:diff": "node tools/diff-opentype.js",
-    "opentype:build": "pnpm --dir submodules/opentype.js build && cp submodules/opentype.js/dist/opentype.js third_party/opentype.js/dist/ && cp submodules/opentype.js/dist/opentype.mjs third_party/opentype.js/dist/opentype.module.js"
+    "opentype:diff-upstream": "node tools/diff-opentype.js",
+    "opentype:build-patched": "node tools/build-opentype.js --ref patched",
+    "opentype:build-upstream": "node tools/build-opentype.js --ref master"
   },
   "repository": {
     "type": "git",
