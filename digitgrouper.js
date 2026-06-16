@@ -478,7 +478,6 @@
         lookups.push(lookup3);
         const l3IgnoreIndex = lookups.length;
         lookups.push(lookup3_ignore);
-
         let pinchLookupIndexes = [];
         if (options.terminal) {
             pinchLookupIndexes = buildTerminalPinchingGSUBLookups(glyphMap, digitGlyphs, lookups);
