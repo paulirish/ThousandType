@@ -11,15 +11,25 @@
 
     function calcChecksum(data) {
         const bytes = data instanceof Uint8Array ? data : new Uint8Array(data);
+        const view = new DataView(bytes.buffer, bytes.byteOffset, bytes.length);
         let sum = 0;
-        const count = Math.floor((bytes.length + 3) / 4);
-        for (let i = 0; i < count; i += 1) {
-            sum += (bytes[i * 4] << 24) +
-                   (bytes[i * 4 + 1] << 16) +
-                   (bytes[i * 4 + 2] << 8) +
-                   (bytes[i * 4 + 3] || 0);
+        const nLongs = Math.floor(bytes.length / 4);
+
+        for (let i = 0; i < nLongs; i++) {
+            sum = (sum + view.getUint32(i * 4, false)) >>> 0;
         }
-        return sum >>> 0;
+
+        const left = bytes.length % 4;
+        if (left > 0) {
+            let offset = nLongs * 4;
+            let lastWord = 0;
+            for (let i = 0; i < left; i++) {
+                lastWord += bytes[offset + i] << (24 - i * 8);
+            }
+            sum = (sum + lastWord) >>> 0;
+        }
+
+        return sum;
     }
 
     function readTag(view, offset) {
