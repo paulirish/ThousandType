@@ -26,6 +26,13 @@
     const GLYPH_IGNORE_CAPTURE = 'thsp.ignore_capture';
     const FEATURE_CALT = 'calt';
     const DIGIT_NAMES = ['zero', 'one', 'two', 'three', 'four', 'five', 'six', 'seven', 'eight', 'nine'];
+    const DIGIT_REGEX = /^(zero|one|two|three|four|five|six|seven|eight|nine)(\.1)?(\.tnum)?(\.sc)?(\.soft)?$/i;
+    const FEATURE_DGSP = 'dgsp';
+    const SFNT_SIGNATURE_TTF = 0x00010000;
+    const SFNT_SIGNATURE_CFF = 0x4F54544F;
+    const WOFF2_SIGNATURE = 0x774F4632;
+    const TABLE_DIRECTORY_HEADER_SIZE = 12;
+    const TABLE_RECORD_SIZE = 16;
 
     function getZeroGlyphWidth(font) {
         try {
@@ -39,14 +46,6 @@
         return 300;
     }
 
-    function calculateGapSize(font) {
-        const zeroWidth = getZeroGlyphWidth(font);
-        if (Monospace.isFontMonospaced(font)) {
-            return 0;
-        } else {
-            return Math.round(zeroWidth / 4);
-        }
-    }
 
     function ensureCffGlyphNames(font) {
         if ((!font.glyphNames.names || font.glyphNames.names.length === 0) && font.cffEncoding) {
@@ -163,12 +162,16 @@
      * starting from the rightmost digit of the date pattern and cascading leftwards.
      */
     function buildDateAvoidanceLookup(digitGlyphs, glyphMap) {
+        const parsedDigits = digitGlyphs.map(name => ({
+            name,
+            baseLower: name.split('.')[0].toLowerCase()
+        }));
+
         const getDigitGlyphsForValues = (values) => {
             const valStrings = values.map(v => DIGIT_NAMES[v]);
-            return digitGlyphs.filter(name => {
-                const baseName = name.split('.')[0];
-                return valStrings.includes(baseName.toLowerCase());
-            });
+            return parsedDigits
+                .filter(d => valStrings.includes(d.baseLower))
+                .map(d => d.name);
         };
 
         const D_Y1 = getDigitGlyphsForValues([1, 2]); // First digit of Year (1 or 2)
@@ -416,15 +419,14 @@
     }
 
     function buildDigitGroupingGSUBTable(font, glyphMap, originalGSUBLookupBlobs, options = {}) {
-        const digitRegex = /^(zero|one|two|three|four|five|six|seven|eight|nine)(\.1)?(\.tnum)?(\.sc)?(\.soft)?$/i;
-        const digitGlyphs = Object.keys(glyphMap).filter(name => digitRegex.test(name));
+        const digitGlyphs = Object.keys(glyphMap).filter(name => DIGIT_REGEX.test(name));
         const digitGlyphIds = digitGlyphs.map(name => glyphMap[name]).filter(id => id !== undefined && id !== -1);
         if (digitGlyphIds.length === 0) {
              throw new Error("No digit glyphs found in font");
         }
 
         const featuresConfig = Object.assign({
-            space: 'dgsp',
+            space: FEATURE_DGSP,
             underscore: FEATURE_CALT
         }, options.features);
 
@@ -768,18 +770,20 @@
 
         applySerializationFixes(font);
 
-        font._fastSerialization = true;
-        let fontBuffer = font.toArrayBuffer();
-        delete font._fastSerialization;
-
-        restoreSerializationFixes(font);
-
-        if (originalGpos) font.tables.gpos = originalGpos;
-        if (originalGsub) font.tables.gsub = originalGsub;
+        let fontBuffer;
+        try {
+            font._fastSerialization = true;
+            fontBuffer = font.toArrayBuffer();
+        } finally {
+            delete font._fastSerialization;
+            restoreSerializationFixes(font);
+            if (originalGpos) font.tables.gpos = originalGpos;
+            if (originalGsub) font.tables.gsub = originalGsub;
+        }
 
         const sigView = new DataView(fontBuffer);
         if (sigView.byteLength >= 4 && sigView.getUint32(0) === 0) {
-            const signature = (font.outlinesFormat === 'cff') ? 0x4F54544F : 0x00010000;
+            const signature = (font.outlinesFormat === 'cff') ? SFNT_SIGNATURE_CFF : SFNT_SIGNATURE_TTF;
             sigView.setUint32(0, signature);
         }
 
@@ -788,7 +792,7 @@
 
     function patchTTFBinary(arrayBuffer, font, gsubData, gposData, gapSize = 300, visualGapSize = 100, options = {}, glyphMap = {}) {
         const parsed = WriterUtils.parseSfntDirectory(arrayBuffer);
-        if (!parsed || parsed.signature !== 0x00010000) {
+        if (!parsed || parsed.signature !== SFNT_SIGNATURE_TTF) {
             return null; // Fallback to existing path
         }
         const { numTables, tables: originalTables, tableMap } = parsed;
@@ -1273,7 +1277,7 @@
 
         const view = new DataView(arrayBuffer);
         if (view.byteLength >= 4) {
-            if (view.getUint32(0) === 0x774F4632) {
+            if (view.getUint32(0) === WOFF2_SIGNATURE) {
                 throw new Error("WOFF2 support requires async processing. Use patchFontAsync instead.");
             }
         }
@@ -1308,10 +1312,10 @@
         performance.mark('patchFont:binaryPatch:start');
         const binaryPatched = patchTTFBinary(arrayBuffer, font, gsubData, finalGposBytes, gapSize, visualGapSize, options, glyphMap);
         performance.mark('patchFont:binaryPatch:end');
-        measureAndLog('patchFont:binaryPatch', 'patchFont:binaryPatch:start', 'patchFont:binaryPatch:end');
 
         if (binaryPatched) {
             console.log('patchTTFBinary SUCCESS');
+            measureAndLog('patchFont:binaryPatch', 'patchFont:binaryPatch:start', 'patchFont:binaryPatch:end');
             return binaryPatched;
         }
         console.log('patchTTFBinary FAILED (returned null)');
@@ -1451,7 +1455,7 @@
         const view = new DataView(arrayBuffer);
         const signatureVal = (view.byteLength >= 4) ? view.getUint32(0) : 0;
         let workingBuffer = arrayBuffer;
-        let isWoff2 = (signatureVal === 0x774F4632);
+        let isWoff2 = (signatureVal === WOFF2_SIGNATURE);
 
         if (isWoff2) {
             if (!wawoff2) {
