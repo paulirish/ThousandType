@@ -27,19 +27,7 @@
     const FEATURE_CALT = 'calt';
     const DIGIT_NAMES = ['zero', 'one', 'two', 'three', 'four', 'five', 'six', 'seven', 'eight', 'nine'];
 
-    /**
-     * Patches the font to add digit grouping GPOS rules.
-     *
-     * Note on Canvas Support:
-     * While the patched font contains correct GPOS rules (typically in 'calt'),
-     * the Web Canvas 2D API (ctx.fillText) does not inherit CSS 'font-feature-settings'
-     * from the <canvas> DOM element in many browsers. Standard HTML elements
-     * (textarea, div) will render the grouping correctly via CSS.
-     *
-     * @param {ArrayBuffer} arrayBuffer - The input font buffer.
-     * @returns {ArrayBuffer} - The patched font buffer.
-     */
-        function getZeroGlyphWidth(font) {
+    function getZeroGlyphWidth(font) {
         try {
             const zeroGlyph = font.charToGlyph('0');
             if (zeroGlyph && zeroGlyph.index !== 0) {
@@ -267,6 +255,148 @@
         return buildGSUBLookup(8, rules, glyphMap);
     }
 
+    function buildTerminalPinchingGSUBLookups(glyphMap, digitGlyphs, lookups) {
+        const pinchLookupIndexes = [];
+        const sepNames = [GLYPH_SEP, GLYPH_SEP_UNDERSCORE];
+
+        const memoizedSubstitutions = {};
+        const getShiftSubstitutions = (shiftSuffix) => {
+            if (memoizedSubstitutions[shiftSuffix] !== undefined) {
+                return memoizedSubstitutions[shiftSuffix];
+            }
+            const substitutions = {};
+            digitGlyphs.forEach(digitName => {
+                const baseDigit = digitName.split('.')[0];
+                const shiftedName = `${digitName}.${shiftSuffix}`;
+                if (glyphMap[shiftedName] !== undefined) {
+                    substitutions[digitName] = shiftedName;
+                } else {
+                    const baseShiftedName = `${baseDigit}.${shiftSuffix}`;
+                    if (glyphMap[baseShiftedName] !== undefined) {
+                        substitutions[digitName] = baseShiftedName;
+                    }
+                }
+            });
+            memoizedSubstitutions[shiftSuffix] = substitutions;
+            return substitutions;
+        };
+
+        const memoizedMappedDigits = {};
+        const getMappedDigits = (suffix) => {
+            if (memoizedMappedDigits[suffix] !== undefined) {
+                return memoizedMappedDigits[suffix];
+            }
+            const mapped = digitGlyphs.map(d => {
+                const base = d.split('.')[0];
+                return glyphMap[`${d}.${suffix}`] !== undefined ? `${d}.${suffix}` : `${base}.${suffix}`;
+            }).filter(name => glyphMap[name] !== undefined);
+            memoizedMappedDigits[suffix] = mapped;
+            return mapped;
+        };
+
+        const pinch_right_3 = buildGSUBLookup(8, {
+            backtrack: [sepNames, digitGlyphs, digitGlyphs],
+            coverage: digitGlyphs,
+            lookahead: [],
+            substitutions: getShiftSubstitutions('rt_1_3')
+        }, glyphMap);
+
+        const pinch_right_2 = buildGSUBLookup(8, [
+            {
+                backtrack: [sepNames, digitGlyphs],
+                coverage: digitGlyphs,
+                lookahead: [getMappedDigits('rt_1_3')],
+                substitutions: getShiftSubstitutions('rt_2_3')
+            },
+            {
+                backtrack: [sepNames, digitGlyphs],
+                coverage: digitGlyphs,
+                lookahead: [],
+                substitutions: getShiftSubstitutions('rt_1_2')
+            }
+        ], glyphMap);
+
+        const pinch_right_1 = buildGSUBLookup(8, {
+            backtrack: [sepNames],
+            coverage: digitGlyphs,
+            lookahead: [],
+            substitutions: getShiftSubstitutions('rt_1_1')
+        }, glyphMap);
+
+        const L1 = buildGSUBLookup(8, {
+            backtrack: [],
+            coverage: digitGlyphs,
+            lookahead: [sepNames],
+            substitutions: getShiftSubstitutions('lf_1_1')
+        }, glyphMap);
+
+        const L2 = buildGSUBLookup(8, [
+            {
+                backtrack: [digitGlyphs, digitGlyphs],
+                coverage: digitGlyphs,
+                lookahead: [getMappedDigits('lf_1_1'), sepNames],
+                substitutions: getShiftSubstitutions('lf_3_4')
+            },
+            {
+                backtrack: [digitGlyphs],
+                coverage: digitGlyphs,
+                lookahead: [getMappedDigits('lf_1_1'), sepNames],
+                substitutions: getShiftSubstitutions('lf_1_2')
+            },
+            {
+                backtrack: [],
+                coverage: digitGlyphs,
+                lookahead: [getMappedDigits('lf_1_1'), sepNames],
+                substitutions: getShiftSubstitutions('lf_1_2')
+            }
+        ], glyphMap);
+
+        const L3 = buildGSUBLookup(8, [
+            {
+                backtrack: [digitGlyphs],
+                coverage: digitGlyphs,
+                lookahead: [
+                    getMappedDigits('lf_3_4'),
+                    getMappedDigits('lf_1_1'),
+                    sepNames
+                ],
+                substitutions: getShiftSubstitutions('lf_1_2')
+            },
+            {
+                backtrack: [],
+                coverage: digitGlyphs,
+                lookahead: [
+                    getMappedDigits('lf_1_2'),
+                    getMappedDigits('lf_1_1'),
+                    sepNames
+                ],
+                substitutions: getShiftSubstitutions('lf_1_4')
+            }
+        ], glyphMap);
+
+        const L4 = buildGSUBLookup(8, {
+            backtrack: [],
+            coverage: digitGlyphs,
+            lookahead: [
+                getMappedDigits('lf_1_2'),
+                getMappedDigits('lf_3_4'),
+                getMappedDigits('lf_1_1'),
+                sepNames
+            ],
+            substitutions: getShiftSubstitutions('lf_1_4')
+        }, glyphMap);
+
+        pinchLookupIndexes.push(lookups.length); lookups.push(pinch_right_3);
+        pinchLookupIndexes.push(lookups.length); lookups.push(pinch_right_2);
+        pinchLookupIndexes.push(lookups.length); lookups.push(pinch_right_1);
+        pinchLookupIndexes.push(lookups.length); lookups.push(L1);
+        pinchLookupIndexes.push(lookups.length); lookups.push(L2);
+        pinchLookupIndexes.push(lookups.length); lookups.push(L3);
+        pinchLookupIndexes.push(lookups.length); lookups.push(L4);
+
+        return pinchLookupIndexes;
+    }
+
     function buildDigitGroupingGSUBTable(font, glyphMap, originalGSUBLookupBlobs, options = {}) {
         const digitRegex = /^(zero|one|two|three|four|five|six|seven|eight|nine)(\.1)?(\.tnum)?(\.sc)?(\.soft)?$/i;
         const digitGlyphs = Object.keys(glyphMap).filter(name => digitRegex.test(name));
@@ -348,146 +478,9 @@
         lookups.push(lookup3);
         const l3IgnoreIndex = lookups.length;
         lookups.push(lookup3_ignore);
-        const pinchLookupIndexes = [];
+        let pinchLookupIndexes = [];
         if (options.terminal) {
-            const sepNames = [GLYPH_SEP, GLYPH_SEP_UNDERSCORE];
-
-            const memoizedSubstitutions = {};
-            const getShiftSubstitutions = (shiftSuffix) => {
-                if (memoizedSubstitutions[shiftSuffix] !== undefined) {
-                    return memoizedSubstitutions[shiftSuffix];
-                }
-                const substitutions = {};
-                digitGlyphs.forEach(digitName => {
-                    const baseDigit = digitName.split('.')[0];
-                    const shiftedName = `${digitName}.${shiftSuffix}`;
-                    if (glyphMap[shiftedName] !== undefined) {
-                        substitutions[digitName] = shiftedName;
-                    } else {
-                        const baseShiftedName = `${baseDigit}.${shiftSuffix}`;
-                        if (glyphMap[baseShiftedName] !== undefined) {
-                            substitutions[digitName] = baseShiftedName;
-                        }
-                    }
-                });
-                memoizedSubstitutions[shiftSuffix] = substitutions;
-                return substitutions;
-            };
-
-            const memoizedMappedDigits = {};
-            const getMappedDigits = (suffix) => {
-                if (memoizedMappedDigits[suffix] !== undefined) {
-                    return memoizedMappedDigits[suffix];
-                }
-                const mapped = digitGlyphs.map(d => {
-                    const base = d.split('.')[0];
-                    return glyphMap[`${d}.${suffix}`] !== undefined ? `${d}.${suffix}` : `${base}.${suffix}`;
-                }).filter(name => glyphMap[name] !== undefined);
-                memoizedMappedDigits[suffix] = mapped;
-                return mapped;
-            };
-
-            const pinch_right_3 = buildGSUBLookup(8, {
-                backtrack: [sepNames, digitGlyphs, digitGlyphs],
-                coverage: digitGlyphs,
-                lookahead: [],
-                substitutions: getShiftSubstitutions('rt_1_3')
-            }, glyphMap);
-
-            const pinch_right_2 = buildGSUBLookup(8, [
-                {
-                    backtrack: [sepNames, digitGlyphs],
-                    coverage: digitGlyphs,
-                    lookahead: [getMappedDigits('rt_1_3')],
-                    substitutions: getShiftSubstitutions('rt_2_3')
-                },
-                {
-                    backtrack: [sepNames, digitGlyphs],
-                    coverage: digitGlyphs,
-                    lookahead: [],
-                    substitutions: getShiftSubstitutions('rt_1_2')
-                }
-            ], glyphMap);
-
-            const pinch_right_1 = buildGSUBLookup(8, {
-                backtrack: [sepNames],
-                coverage: digitGlyphs,
-                lookahead: [],
-                substitutions: getShiftSubstitutions('rt_1_1')
-            }, glyphMap);
-
-            const L1 = buildGSUBLookup(8, {
-                backtrack: [],
-                coverage: digitGlyphs,
-                lookahead: [sepNames],
-                substitutions: getShiftSubstitutions('lf_1_1')
-            }, glyphMap);
-
-            const L2 = buildGSUBLookup(8, [
-                {
-                    backtrack: [digitGlyphs, digitGlyphs],
-                    coverage: digitGlyphs,
-                    lookahead: [getMappedDigits('lf_1_1'), sepNames],
-                    substitutions: getShiftSubstitutions('lf_3_4')
-                },
-                {
-                    backtrack: [digitGlyphs],
-                    coverage: digitGlyphs,
-                    lookahead: [getMappedDigits('lf_1_1'), sepNames],
-                    substitutions: getShiftSubstitutions('lf_1_2')
-                },
-                {
-                    backtrack: [],
-                    coverage: digitGlyphs,
-                    lookahead: [getMappedDigits('lf_1_1'), sepNames],
-                    substitutions: getShiftSubstitutions('lf_1_2')
-                }
-            ], glyphMap);
-
-            const L3 = buildGSUBLookup(8, [
-                {
-                    backtrack: [digitGlyphs],
-                    coverage: digitGlyphs,
-                    lookahead: [
-                        getMappedDigits('lf_3_4'),
-                        getMappedDigits('lf_1_1'),
-                        sepNames
-                    ],
-                    substitutions: getShiftSubstitutions('lf_1_2')
-                },
-                {
-                    backtrack: [],
-                    coverage: digitGlyphs,
-                    lookahead: [
-                        getMappedDigits('lf_1_2'),
-                        getMappedDigits('lf_1_1'),
-                        sepNames
-                    ],
-                    substitutions: getShiftSubstitutions('lf_1_4')
-                }
-            ], glyphMap);
-
-            const L4 = buildGSUBLookup(8, {
-                backtrack: [],
-                coverage: digitGlyphs,
-                lookahead: [
-                    getMappedDigits('lf_1_2'),
-                    getMappedDigits('lf_3_4'),
-                    getMappedDigits('lf_1_1'),
-                    sepNames
-                ],
-                substitutions: getShiftSubstitutions('lf_1_4')
-            }, glyphMap);
-
-            const r3Idx = lookups.length; lookups.push(pinch_right_3);
-            const r2Idx = lookups.length; lookups.push(pinch_right_2);
-            const r1Idx = lookups.length; lookups.push(pinch_right_1);
-            const l1Idx_pinch = lookups.length; lookups.push(L1);
-            const l2Idx_pinch = lookups.length; lookups.push(L2);
-            const l3Idx_pinch = lookups.length; lookups.push(L3);
-            const l4Idx_pinch = lookups.length; lookups.push(L4);
-
-            pinchLookupIndexes.push(r3Idx, r2Idx, r1Idx, l1Idx_pinch, l2Idx_pinch, l3Idx_pinch, l4Idx_pinch);
+            pinchLookupIndexes = buildTerminalPinchingGSUBLookups(glyphMap, digitGlyphs, lookups);
         }
 
         const featureLookupsMap = {};
@@ -1226,6 +1219,57 @@
         }
     }
 
+    function getLookupBlobsForTable(arrayBuffer, tag) {
+        const tableData = getTableData(arrayBuffer, tag);
+        const lookupBlobs = getLookupBlobs(tableData);
+        return { tableData, lookupBlobs };
+    }
+
+    function buildGlyphMap(font) {
+        const glyphMap = {};
+        for (let i = 0; i < font.glyphs.length; i++) {
+            const glyph = font.glyphs.get(i);
+            if (glyph.name) {
+                glyphMap[glyph.name] = i;
+            }
+        }
+        return glyphMap;
+    }
+
+    function calculateGroupingMetrics(font) {
+        const zeroWidth = getZeroGlyphWidth(font);
+        const visualGapSize = Math.round(zeroWidth / 3);
+        const gapSize = Monospace.isFontMonospaced(font) ? 0 : Math.round(zeroWidth / 4);
+        return { zeroWidth, visualGapSize, gapSize };
+    }
+
+    function patchFontFallback(font, gsubData, gposData) {
+        performance.mark('patchFont:fallbackSerial:start');
+        let fontBuffer = serializeBaseFont(font);
+
+        fontBuffer = injectTable(fontBuffer, 'GSUB', gsubData);
+        if (gposData) {
+            fontBuffer = injectTable(fontBuffer, 'GPOS', gposData);
+        }
+        performance.mark('patchFont:fallbackSerial:end');
+        measureAndLog('patchFont:fallbackSerial', 'patchFont:fallbackSerial:start', 'patchFont:fallbackSerial:end');
+
+        return fontBuffer;
+    }
+
+    /**
+     * Patches the font to add digit grouping GPOS rules.
+     *
+     * Note on Canvas Support:
+     * While the patched font contains correct GPOS rules (typically in 'calt'),
+     * the Web Canvas 2D API (ctx.fillText) does not inherit CSS 'font-feature-settings'
+     * from the <canvas> DOM element in many browsers. Standard HTML elements
+     * (textarea, div) will render the grouping correctly via CSS.
+     *
+     * @param {ArrayBuffer} arrayBuffer - The input font buffer.
+     * @param {Object} options - Patching options.
+     * @returns {ArrayBuffer} - The patched font buffer.
+     */
     function patchFont(arrayBuffer, options = {}) {
         if (!opentype) throw new Error("opentype.js is required");
 
@@ -1245,22 +1289,11 @@
         performance.mark('patchFont:parse:end');
         measureAndLog('patchFont:parse', 'patchFont:parse:start', 'patchFont:parse:end');
 
-        const gposBytes = getTableData(arrayBuffer, 'GPOS');
-        const gsubBuffer = getTableData(arrayBuffer, 'GSUB');
-        const originalGSUBLookupBlobs = getLookupBlobs(gsubBuffer);
-        const originalGPOSLookupBlobs = getLookupBlobs(gposBytes);
+        const { tableData: gsubBuffer, lookupBlobs: originalGSUBLookupBlobs } = getLookupBlobsForTable(arrayBuffer, 'GSUB');
+        const { tableData: gposBytes, lookupBlobs: originalGPOSLookupBlobs } = getLookupBlobsForTable(arrayBuffer, 'GPOS');
 
-        const glyphMap = {};
-        for (let i = 0; i < font.glyphs.length; i++) {
-            const glyph = font.glyphs.get(i);
-            if (glyph.name) {
-                glyphMap[glyph.name] = i;
-            }
-        }
-
-        const zeroWidth = getZeroGlyphWidth(font);
-        const visualGapSize = Math.round(zeroWidth / 3);
-        const gapSize = Monospace.isFontMonospaced(font) ? 0 : Math.round(zeroWidth / 4);
+        const glyphMap = buildGlyphMap(font);
+        const { visualGapSize, gapSize } = calculateGroupingMetrics(font);
 
         ensureDigitGlyphNames(font, glyphMap);
         ensureCffGlyphNames(font);
@@ -1289,17 +1322,7 @@
         }
         console.log('patchTTFBinary FAILED (returned null)');
 
-        performance.mark('patchFont:fallbackSerial:start');
-        let fontBuffer = serializeBaseFont(font);
-
-        fontBuffer = injectTable(fontBuffer, 'GSUB', gsubData);
-        if (finalGposBytes) {
-            fontBuffer = injectTable(fontBuffer, 'GPOS', finalGposBytes);
-        }
-        performance.mark('patchFont:fallbackSerial:end');
-        measureAndLog('patchFont:fallbackSerial', 'patchFont:fallbackSerial:start', 'patchFont:fallbackSerial:end');
-
-        return fontBuffer;
+        return patchFontFallback(font, gsubData, finalGposBytes);
     }
 
     function injectTable(buffer, tag, tableData) {

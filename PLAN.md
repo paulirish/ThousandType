@@ -50,6 +50,7 @@ This document tracks planned improvements, roadmap phases, and known bugs.
   - [x] Eliminate prototype pollution of `opentype.Font.prototype.toTables`
   - [x] Optimize `BinaryWriter` allocations with pre-allocated TypedArray buffer
   - [x] Modernize to ES Modules (drop UMD wrapper)
+  - [x] Refactor `patchFont` and `buildDigitGroupingGSUBTable` for better maintainability.
 - [x] **Implement Monospace Detection**:
   - [x] Add `isFontMonospaced` programmatic check (checking "iIlW" glyph widths) and integrate with layout engine fallback gap sizing
 
