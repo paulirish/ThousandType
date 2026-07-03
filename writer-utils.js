@@ -187,6 +187,26 @@
         }
     }
 
+    function parseSfntDirectory(arrayBuffer) {
+        const view = new DataView(arrayBuffer);
+        if (view.byteLength < 12) return null;
+        const signature = view.getUint32(0);
+        const numTables = view.getUint16(4);
+        const tables = [];
+        const tableMap = {};
+        for (let i = 0; i < numTables; i++) {
+            const offset = 12 + i * 16;
+            const tag = readTag(view, offset);
+            const checksum = view.getUint32(offset + 4);
+            const tableOffset = view.getUint32(offset + 8);
+            const length = view.getUint32(offset + 12);
+            const entry = { tag, checksum, offset: tableOffset, length };
+            tables.push(entry);
+            tableMap[tag] = entry;
+        }
+        return { signature, numTables, tables, tableMap };
+    }
+
     return {
         BinaryWriter,
         writeOffsetList,
@@ -198,6 +218,7 @@
         writeLookupList,
         calcChecksum,
         readTag,
-        writeTag
+        writeTag,
+        parseSfntDirectory
     };
 }));

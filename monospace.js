@@ -232,15 +232,15 @@
     function clonePath(path) {
         const newPath = new opentype.Path();
         if (path && path.commands) {
-            newPath.commands = JSON.parse(JSON.stringify(path.commands));
+            newPath.commands = path.commands.map(cmd => ({ ...cmd }));
         }
         newPath.fill = path ? path.fill : null;
         newPath.stroke = path ? path.stroke : null;
         return newPath;
     }
 
-    function applyTerminalCFFShifts(font, visualGapSize, glyphMap) {
-        const shiftsList = [
+    function getShiftsList(visualGapSize) {
+        return [
             { name: 'lf_1_4', dx: -Math.round(visualGapSize / 4) },
             { name: 'lf_1_2', dx: -Math.round(visualGapSize / 2) },
             { name: 'lf_3_4', dx: -Math.round(visualGapSize * 3 / 4) },
@@ -250,6 +250,10 @@
             { name: 'rt_1_3', dx: Math.round(visualGapSize / 3) },
             { name: 'rt_1_2', dx: Math.round(visualGapSize / 2) }
         ];
+    }
+
+    function applyTerminalCFFShifts(font, visualGapSize, glyphMap) {
+        const shiftsList = getShiftsList(visualGapSize);
         const digits = ['zero', 'one', 'two', 'three', 'four', 'five', 'six', 'seven', 'eight', 'nine'];
 
         digits.forEach(digitName => {
@@ -451,6 +455,8 @@
         writeGPOS,
         applyTerminalCFFShifts,
         writeTerminalTTFShifts,
-        writeMonospaceUnderscoreComposite
+        writeMonospaceUnderscoreComposite,
+        clonePath,
+        getShiftsList
     };
 }));

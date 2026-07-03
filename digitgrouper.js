@@ -70,16 +70,6 @@
         });
     }
 
-    function clonePath(path) {
-        const newPath = new opentype.Path();
-        if (path && path.commands) {
-            newPath.commands = JSON.parse(JSON.stringify(path.commands));
-        }
-        newPath.fill = path ? path.fill : null;
-        newPath.stroke = path ? path.stroke : null;
-        return newPath;
-    }
-
     function addNewGlyphs(font, gapSize = 300, visualGapSize = 100, options = {}, glyphMap = {}) {
         const captureGlyph = new opentype.Glyph({
             name: GLYPH_CAPTURE,
@@ -115,7 +105,7 @@
             if (Monospace.isFontMonospaced(font)) {
                 const scaleX = 2 * (visualGapSize / underscoreGlyph.advanceWidth);
                 const dx = -Math.round(visualGapSize / 2);
-                const scaledPath = clonePath(underscoreGlyph.path);
+                const scaledPath = Monospace.clonePath(underscoreGlyph.path);
                 if (scaledPath.commands) {
                     scaledPath.commands.forEach(cmd => {
                         if (cmd.x !== undefined) cmd.x = cmd.x * scaleX + dx;
@@ -797,26 +787,11 @@
     }
 
     function patchTTFBinary(arrayBuffer, font, gsubData, gposData, gapSize = 300, visualGapSize = 100, options = {}, glyphMap = {}) {
-        const view = new DataView(arrayBuffer);
-        if (view.byteLength < 12) return null;
-        const signature = view.getUint32(0);
-        if (signature !== 0x00010000) {
+        const parsed = WriterUtils.parseSfntDirectory(arrayBuffer);
+        if (!parsed || parsed.signature !== 0x00010000) {
             return null; // Fallback to existing path
         }
-
-        const numTables = view.getUint16(4);
-        const originalTables = [];
-        const tableMap = {};
-        for (let i = 0; i < numTables; i++) {
-            const offset = 12 + i * 16;
-            const tag = WriterUtils.readTag(view, offset);
-            const checksum = view.getUint32(offset + 4);
-            const tableOffset = view.getUint32(offset + 8);
-            const length = view.getUint32(offset + 12);
-            const tableEntry = { tag, checksum, offset: tableOffset, length };
-            originalTables.push(tableEntry);
-            tableMap[tag] = tableEntry;
-        }
+        const { numTables, tables: originalTables, tableMap } = parsed;
 
         const getTable = (tag) => {
             const t = tableMap[tag];
@@ -840,16 +815,7 @@
         const maxpView = new DataView(maxpData.buffer, maxpData.byteOffset, maxpData.byteLength);
         const numGlyphs = maxpView.getUint16(4);
 
-        const shiftsList = [
-            { name: 'lf_1_4', dx: -Math.round(visualGapSize / 4) },
-            { name: 'lf_1_2', dx: -Math.round(visualGapSize / 2) },
-            { name: 'lf_3_4', dx: -Math.round(visualGapSize * 3 / 4) },
-            { name: 'lf_1_1', dx: -visualGapSize },
-            { name: 'rt_1_1', dx: visualGapSize },
-            { name: 'rt_2_3', dx: Math.round(visualGapSize * 2 / 3) },
-            { name: 'rt_1_3', dx: Math.round(visualGapSize / 3) },
-            { name: 'rt_1_2', dx: Math.round(visualGapSize / 2) }
-        ];
+        const shiftsList = Monospace.getShiftsList(visualGapSize);
         const digits = DIGIT_NAMES;
 
         let numShiftGlyphs = 0;
@@ -1354,23 +1320,11 @@
     }
 
     function injectTable(buffer, tag, tableData) {
-        const data = new Uint8Array(buffer);
-        const view = new DataView(buffer);
-        if (view.byteLength < 12) {
+        const parsed = WriterUtils.parseSfntDirectory(buffer);
+        if (!parsed) {
              return buffer;
         }
-        const numTables = view.getUint16(4);
-
-        const entries = [];
-        for (let i = 0; i < numTables; i++) {
-            const offset = 12 + i * 16;
-            entries.push({
-                tag: WriterUtils.readTag(view, offset),
-                checksum: view.getUint32(offset + 4),
-                offset: view.getUint32(offset + 8),
-                length: view.getUint32(offset + 12)
-            });
-        }
+        const { numTables, tables: entries } = parsed;
         const checksum = WriterUtils.calcChecksum(tableData);
 
         const existingIndex = entries.findIndex(e => e.tag === tag);
@@ -1404,7 +1358,7 @@
         const newView = new DataView(newBuffer);
         const newBytes = new Uint8Array(newBuffer);
 
-        newView.setUint32(0, view.getUint32(0));
+        newView.setUint32(0, parsed.signature);
         newView.setUint16(4, newNumTables);
         const entrySelector = Math.floor(Math.log2(newNumTables));
         const searchRange = Math.pow(2, entrySelector) * 16;
@@ -1432,19 +1386,11 @@
     }
 
     function getTableData(buffer, tag) {
-        const view = new DataView(buffer);
-        if (view.byteLength < 12) return null;
-        const numTables = view.getUint16(4);
-        for (let i = 0; i < numTables; i++) {
-            const offset = 12 + i * 16;
-            const tableTag = WriterUtils.readTag(view, offset);
-            if (tableTag === tag) {
-                const tableOffset = view.getUint32(offset + 8);
-                const tableLength = view.getUint32(offset + 12);
-                return new Uint8Array(buffer, tableOffset, tableLength);
-            }
-        }
-        return null;
+        const parsed = WriterUtils.parseSfntDirectory(buffer);
+        if (!parsed) return null;
+        const entry = parsed.tableMap[tag];
+        if (!entry) return null;
+        return new Uint8Array(buffer, entry.offset, entry.length);
     }
 
     function getLookupBlobs(tableBuffer) {
