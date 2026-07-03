@@ -790,53 +790,23 @@
         return fontBuffer;
     }
 
-    function patchTTFBinary(arrayBuffer, font, gsubData, gposData, gapSize = 300, visualGapSize = 100, options = {}, glyphMap = {}) {
-        const parsed = WriterUtils.parseSfntDirectory(arrayBuffer);
-        if (!parsed || parsed.signature !== SFNT_SIGNATURE_TTF) {
-            return null; // Fallback to existing path
+    function writeLocaOffset(locaView, indexToLocFormat, index, value) {
+        if (indexToLocFormat === 0) {
+            locaView.setUint16(index * 2, value / 2);
+        } else {
+            locaView.setUint32(index * 4, value);
         }
-        const { numTables, tables: originalTables, tableMap } = parsed;
+    }
 
-        const getTable = (tag) => {
-            const t = tableMap[tag];
-            if (!t) return null;
-            return new Uint8Array(arrayBuffer, t.offset, t.length);
-        };
-
-        const headData = getTable('head');
-        const maxpData = getTable('maxp');
-        const hmtxData = getTable('hmtx');
-        const hheaData = getTable('hhea');
-        const locaData = getTable('loca');
-        const glyfData = getTable('glyf');
-        const postData = getTable('post');
-
-        if (!headData || !maxpData || !hmtxData || !hheaData || !locaData || !glyfData || !postData) {
-            return null; // Missing critical tables
-        }
-
-        // 1. Rebuild maxp
-        const maxpView = new DataView(maxpData.buffer, maxpData.byteOffset, maxpData.byteLength);
-        const numGlyphs = maxpView.getUint16(4);
-
-        const shiftsList = Monospace.getShiftsList(visualGapSize);
-        const digits = DIGIT_NAMES;
-
-        let numShiftGlyphs = 0;
-        if (options.terminal) {
-            digits.forEach(digitName => {
-                if (glyphMap[digitName] !== undefined) {
-                    numShiftGlyphs += shiftsList.length;
-                }
-            });
-        }
-
+    function rebuildMaxpTable(maxpData, numGlyphs, numShiftGlyphs) {
         const newNumGlyphs = numGlyphs + 4 + numShiftGlyphs;
         const newMaxpData = new Uint8Array(maxpData);
         const newMaxpView = new DataView(newMaxpData.buffer, newMaxpData.byteOffset, newMaxpData.byteLength);
         newMaxpView.setUint16(4, newNumGlyphs);
+        return { newNumGlyphs, newMaxpData };
+    }
 
-        // 2. Rebuild hmtx & hhea
+    function rebuildHmtxTable(hheaData, hmtxData, numGlyphs, newNumGlyphs, gapSize, options, glyphMap, shiftsList, digits, font, underscoreIndex) {
         const hheaView = new DataView(hheaData.buffer, hheaData.byteOffset, hheaData.byteLength);
         const numberOfHMetrics = hheaView.getUint16(34);
 
@@ -870,7 +840,6 @@
         newHmtxView.setInt16((numGlyphs + 1) * 4 + 2, 0);
 
         // Glyph 3 (thsp.sep3_underscore): width of '_', lsb of '_'
-        const underscoreIndex = font.charToGlyphIndex('_');
         let underscoreWidth = gapSize;
         let underscoreLsb = 0;
         if (underscoreIndex !== 0 && underscoreIndex < numGlyphs) {
@@ -910,9 +879,10 @@
         const newHheaView = new DataView(newHheaData.buffer, newHheaData.byteOffset, newHheaData.byteLength);
         newHheaView.setUint16(34, newNumGlyphs);
 
-        // 3. Rebuild glyf & loca
-        const headView = new DataView(headData.buffer, headData.byteOffset, headData.byteLength);
-        const indexToLocFormat = headView.getInt16(50);
+        return { newHmtxData, newHheaData };
+    }
+
+    function rebuildGlyfAndLoca(font, glyfData, locaData, indexToLocFormat, underscoreIndex, numGlyphs, newNumGlyphs, numShiftGlyphs, visualGapSize, options, glyphMap, newHmtxData, shiftsList, digits) {
         const locaView = new DataView(locaData.buffer, locaData.byteOffset, locaData.byteLength);
 
         let underscoreGlyfData = new Uint8Array(0);
@@ -941,6 +911,7 @@
         let scaleX = 1.0;
         let dx = 0;
         if (isMonospacedAndNotTerminal && underscoreIndex !== 0 && underscoreIndex < numGlyphs) {
+            const newHmtxView = new DataView(newHmtxData.buffer, newHmtxData.byteOffset, newHmtxData.byteLength);
             origUnderscoreWidth = newHmtxView.getUint16(underscoreIndex * 4);
             scaleX = origUnderscoreWidth > 0 ? (visualGapSize / origUnderscoreWidth) * 2 : 1.0;
             dx = -Math.round(visualGapSize / 2);
@@ -980,7 +951,7 @@
 
         const newGlyfView = new DataView(newGlyfData.buffer, newGlyfData.byteOffset, newGlyfData.byteLength);
         if (isMonospacedAndNotTerminal) {
-            const origHeader = getGlyphHeader(underscoreIndex) || {xMin: 0, yMin: 0, xMax: 0, yMax: 0};
+            const origHeader = getGlyphHeader(underscoreIndex) || { xMin: 0, yMin: 0, xMax: 0, yMax: 0 };
             Monospace.writeMonospaceUnderscoreComposite(newGlyfView, glyfData.length, origHeader, scaleX, dx, underscoreIndex);
         } else {
             newGlyfData.set(underscoreGlyfData, glyfData.length);
@@ -1000,50 +971,32 @@
             shiftOffsets.push(...result.shiftOffsets);
         }
 
-        let newLocaData;
         const totalLocaEntries = newNumGlyphs + 1;
-        if (indexToLocFormat === 0) {
-            newLocaData = new Uint8Array(totalLocaEntries * 2);
-            newLocaData.set(locaData);
-            const newLocaView = new DataView(newLocaData.buffer, newLocaData.byteOffset, newLocaData.byteLength);
-            newLocaView.setUint16((numGlyphs + 1) * 2, glyfData.length / 2);
-            newLocaView.setUint16((numGlyphs + 2) * 2, glyfData.length / 2);
-            newLocaView.setUint16((numGlyphs + 3) * 2, (glyfData.length + finalUnderscoreSize) / 2);
-            newLocaView.setUint16((numGlyphs + 4) * 2, (glyfData.length + finalUnderscoreSize) / 2);
+        const entrySize = indexToLocFormat === 0 ? 2 : 4;
+        const newLocaData = new Uint8Array(totalLocaEntries * entrySize);
+        newLocaData.set(locaData);
+        const newLocaView = new DataView(newLocaData.buffer, newLocaData.byteOffset, newLocaData.byteLength);
 
-            if (options.terminal) {
-                shiftOffsets.forEach((offset, idx) => {
-                    newLocaView.setUint16((numGlyphs + 4 + idx) * 2, offset / 2);
-                });
-                newLocaView.setUint16(newNumGlyphs * 2, glyfCurrentOffset / 2);
-            } else {
-                newLocaView.setUint16(newNumGlyphs * 2, (glyfData.length + finalUnderscoreSize) / 2);
-            }
-        } else if (indexToLocFormat === 1) {
-            newLocaData = new Uint8Array(totalLocaEntries * 4);
-            newLocaData.set(locaData);
-            const newLocaView = new DataView(newLocaData.buffer, newLocaData.byteOffset, newLocaData.byteLength);
-            newLocaView.setUint32((numGlyphs + 1) * 4, glyfData.length);
-            newLocaView.setUint32((numGlyphs + 2) * 4, glyfData.length);
-            newLocaView.setUint32((numGlyphs + 3) * 4, glyfData.length + finalUnderscoreSize);
-            newLocaView.setUint32((numGlyphs + 4) * 4, glyfData.length + finalUnderscoreSize);
+        writeLocaOffset(newLocaView, indexToLocFormat, numGlyphs + 1, glyfData.length);
+        writeLocaOffset(newLocaView, indexToLocFormat, numGlyphs + 2, glyfData.length);
+        writeLocaOffset(newLocaView, indexToLocFormat, numGlyphs + 3, glyfData.length + finalUnderscoreSize);
+        writeLocaOffset(newLocaView, indexToLocFormat, numGlyphs + 4, glyfData.length + finalUnderscoreSize);
 
-            if (options.terminal) {
-                shiftOffsets.forEach((offset, idx) => {
-                    newLocaView.setUint32((numGlyphs + 4 + idx) * 4, offset);
-                });
-                newLocaView.setUint32(newNumGlyphs * 4, glyfCurrentOffset);
-            } else {
-                newLocaView.setUint32(newNumGlyphs * 4, glyfData.length + finalUnderscoreSize);
-            }
+        if (options.terminal) {
+            shiftOffsets.forEach((offset, idx) => {
+                writeLocaOffset(newLocaView, indexToLocFormat, numGlyphs + 4 + idx, offset);
+            });
+            writeLocaOffset(newLocaView, indexToLocFormat, newNumGlyphs, glyfCurrentOffset);
         } else {
-            return null;
+            writeLocaOffset(newLocaView, indexToLocFormat, newNumGlyphs, glyfData.length + finalUnderscoreSize);
         }
 
-        // 4. Rebuild post
+        return { newGlyfData, newLocaData };
+    }
+
+    function rebuildPostTable(postData, numShiftGlyphs, options, glyphMap, shiftsList, digits) {
         const postView = new DataView(postData.buffer, postData.byteOffset, postData.byteLength);
         const postVersion = postView.getUint32(0);
-        let newPostData;
         if (postVersion === 0x00020000) {
             const numberOfGlyphs = postView.getUint16(32);
             let postOffset = 34 + numberOfGlyphs * 2;
@@ -1072,7 +1025,7 @@
                 newSize += 1 + name.length;
             });
 
-            newPostData = new Uint8Array(newSize);
+            const newPostData = new Uint8Array(newSize);
             const newPostView = new DataView(newPostData.buffer, newPostData.byteOffset, newPostData.byteLength);
             newPostData.set(postData.subarray(0, 32), 0);
             newPostView.setUint16(32, newNumberOfGlyphs);
@@ -1096,16 +1049,13 @@
                 }
                 writeOffset += 1 + name.length;
             });
+            return newPostData;
         } else {
-            newPostData = new Uint8Array(postData);
+            return new Uint8Array(postData);
         }
+    }
 
-        // Clear checkSumAdjustment in head
-        const newHeadData = new Uint8Array(headData);
-        const newHeadView = new DataView(newHeadData.buffer, newHeadData.byteOffset, newHeadData.byteLength);
-        newHeadView.setUint32(8, 0);
-
-        // Assemble
+    function assembleTTF(arrayBuffer, originalTables, getFinalTableData) {
         const tags = [];
         let hasGsub = false;
         let hasGpos = false;
@@ -1122,28 +1072,11 @@
         if (!hasGsub) {
             tags.push('GSUB');
         }
-        if (gposData && !hasGpos) {
+        const gposEntry = getFinalTableData('GPOS');
+        if (gposEntry && !hasGpos) {
             tags.push('GPOS');
         }
         tags.sort();
-
-        const getFinalTableData = (tag) => {
-            switch (tag) {
-                case 'hhea': return newHheaData;
-                case 'maxp': return newMaxpData;
-                case 'hmtx': return newHmtxData;
-                case 'loca': return newLocaData;
-                case 'glyf': return newGlyfData;
-                case 'post': return newPostData;
-                case 'GSUB': return gsubData;
-                case 'GPOS': return gposData || getTable('GPOS');
-                case 'head': return newHeadData;
-                default: {
-                    const entry = tableMap[tag];
-                    return new Uint8Array(arrayBuffer, entry.offset, entry.length);
-                }
-            }
-        };
 
         const newNumTables = tags.length;
         let currentOffset = 12 + newNumTables * 16;
@@ -1167,7 +1100,7 @@
         const newBytes = new Uint8Array(newBuffer);
         const newView = new DataView(newBuffer);
 
-        newView.setUint32(0, 0x00010000);
+        newView.setUint32(0, SFNT_SIGNATURE_TTF);
         newView.setUint16(4, newNumTables);
         const entrySelector = Math.floor(Math.log2(newNumTables));
         const searchRange = Math.pow(2, entrySelector) * 16;
@@ -1202,6 +1135,92 @@
         }
 
         return newBuffer;
+    }
+
+    function patchTTFBinary(arrayBuffer, font, gsubData, gposData, gapSize = 300, visualGapSize = 100, options = {}, glyphMap = {}) {
+        const parsed = WriterUtils.parseSfntDirectory(arrayBuffer);
+        if (!parsed || parsed.signature !== SFNT_SIGNATURE_TTF) {
+            return null; // Fallback to existing path
+        }
+        const { numTables, tables: originalTables, tableMap } = parsed;
+
+        const getTable = (tag) => {
+            const t = tableMap[tag];
+            if (!t) return null;
+            return new Uint8Array(arrayBuffer, t.offset, t.length);
+        };
+
+        const headData = getTable('head');
+        const maxpData = getTable('maxp');
+        const hmtxData = getTable('hmtx');
+        const hheaData = getTable('hhea');
+        const locaData = getTable('loca');
+        const glyfData = getTable('glyf');
+        const postData = getTable('post');
+
+        if (!headData || !maxpData || !hmtxData || !hheaData || !locaData || !glyfData || !postData) {
+            return null; // Missing critical tables
+        }
+
+        const maxpView = new DataView(maxpData.buffer, maxpData.byteOffset, maxpData.byteLength);
+        const numGlyphs = maxpView.getUint16(4);
+
+        const shiftsList = Monospace.getShiftsList(visualGapSize);
+        const digits = DIGIT_NAMES;
+
+        let numShiftGlyphs = 0;
+        if (options.terminal) {
+            digits.forEach(digitName => {
+                if (glyphMap[digitName] !== undefined) {
+                    numShiftGlyphs += shiftsList.length;
+                }
+            });
+        }
+
+        // 1. Rebuild maxp
+        const { newNumGlyphs, newMaxpData } = rebuildMaxpTable(maxpData, numGlyphs, numShiftGlyphs);
+
+        // 2. Rebuild hmtx & hhea
+        const underscoreIndex = font.charToGlyphIndex('_');
+        const { newHmtxData, newHheaData } = rebuildHmtxTable(
+            hheaData, hmtxData, numGlyphs, newNumGlyphs, gapSize, options, glyphMap, shiftsList, digits, font, underscoreIndex
+        );
+
+        // 3. Rebuild glyf & loca
+        const headView = new DataView(headData.buffer, headData.byteOffset, headData.byteLength);
+        const indexToLocFormat = headView.getInt16(50);
+        const { newGlyfData, newLocaData } = rebuildGlyfAndLoca(
+            font, glyfData, locaData, indexToLocFormat, underscoreIndex, numGlyphs, newNumGlyphs, numShiftGlyphs, visualGapSize, options, glyphMap, newHmtxData, shiftsList, digits
+        );
+        if (!newLocaData) return null; // Invalid loca format fallback
+
+        // 4. Rebuild post & head
+        const newPostData = rebuildPostTable(postData, numShiftGlyphs, options, glyphMap, shiftsList, digits);
+
+        const newHeadData = new Uint8Array(headData);
+        const newHeadView = new DataView(newHeadData.buffer, newHeadData.byteOffset, newHeadData.byteLength);
+        newHeadView.setUint32(8, 0); // Clear checkSumAdjustment
+
+        // 5. Assemble
+        const getFinalTableData = (tag) => {
+            switch (tag) {
+                case 'hhea': return newHheaData;
+                case 'maxp': return newMaxpData;
+                case 'hmtx': return newHmtxData;
+                case 'loca': return newLocaData;
+                case 'glyf': return newGlyfData;
+                case 'post': return newPostData;
+                case 'GSUB': return gsubData;
+                case 'GPOS': return gposData || getTable('GPOS');
+                case 'head': return newHeadData;
+                default: {
+                    const entry = tableMap[tag];
+                    return new Uint8Array(arrayBuffer, entry.offset, entry.length);
+                }
+            }
+        };
+
+        return assembleTTF(arrayBuffer, originalTables, getFinalTableData);
     }
 
     function measureAndLog(name, startMark, endMark) {
