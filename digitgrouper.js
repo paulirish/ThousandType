@@ -418,18 +418,7 @@
         return pinchLookupIndexes;
     }
 
-    function buildDigitGroupingGSUBTable(font, glyphMap, originalGSUBLookupBlobs, options = {}) {
-        const digitGlyphs = Object.keys(glyphMap).filter(name => DIGIT_REGEX.test(name));
-        const digitGlyphIds = digitGlyphs.map(name => glyphMap[name]).filter(id => id !== undefined && id !== -1);
-        if (digitGlyphIds.length === 0) {
-             throw new Error("No digit glyphs found in font");
-        }
-
-        const featuresConfig = Object.assign({
-            space: FEATURE_DGSP,
-            underscore: FEATURE_CALT
-        }, options.features);
-
+    function getScriptFeatures(font, originalGSUBLookupBlobs) {
         let scripts = [];
         let features = [];
         let lookups = [];
@@ -452,6 +441,63 @@
                 }
             }];
         }
+        return { scripts, features, lookups };
+    }
+
+    function registerFeaturesAndLookups(scripts, features, featureLookupsMap) {
+        const newlyCreatedFeatures = [];
+        for (const [tag, lookupIndices] of Object.entries(featureLookupsMap)) {
+            const matchingRecords = features.filter(f => f.tag === tag);
+            if (matchingRecords.length === 0) {
+                const record = { tag: tag, feature: { featureParams: 0, lookupListIndexes: [] } };
+                features.push(record);
+                matchingRecords.push(record);
+                newlyCreatedFeatures.push(record);
+            }
+            matchingRecords.forEach(record => {
+                lookupIndices.forEach(idx => {
+                    if (!record.feature.lookupListIndexes.includes(idx)) {
+                        record.feature.lookupListIndexes.push(idx);
+                    }
+                });
+            });
+        }
+
+        function addFeatureToAllScripts(scriptsList, featureIdx) {
+            scriptsList.forEach(s => {
+                if (s.script.defaultLangSys) {
+                    if (!s.script.defaultLangSys.featureIndexes.includes(featureIdx)) {
+                        s.script.defaultLangSys.featureIndexes.push(featureIdx);
+                    }
+                }
+                if (s.script.langSysRecords) {
+                    s.script.langSysRecords.forEach(ls => {
+                        if (!ls.langSys.featureIndexes.includes(featureIdx)) {
+                            ls.langSys.featureIndexes.push(featureIdx);
+                        }
+                    });
+                }
+            });
+        }
+
+        newlyCreatedFeatures.forEach(record => {
+            addFeatureToAllScripts(scripts, features.indexOf(record));
+        });
+    }
+
+    function buildDigitGroupingGSUBTable(font, glyphMap, originalGSUBLookupBlobs, options = {}) {
+        const digitGlyphs = Object.keys(glyphMap).filter(name => DIGIT_REGEX.test(name));
+        const digitGlyphIds = digitGlyphs.map(name => glyphMap[name]).filter(id => id !== undefined && id !== -1);
+        if (digitGlyphIds.length === 0) {
+             throw new Error("No digit glyphs found in font");
+        }
+
+        const featuresConfig = Object.assign({
+            space: FEATURE_DGSP,
+            underscore: FEATURE_CALT
+        }, options.features);
+
+        const { scripts, features, lookups } = getScriptFeatures(font, originalGSUBLookupBlobs);
 
         const sharedSubstitutions = {};
         digitGlyphs.forEach(name => {
@@ -524,44 +570,7 @@
             addLookupsToFeature(featuresConfig.underscore, [l1Index, lAvoidIndex, l2UnderIndex, l3Index, l3IgnoreIndex, ...pinchLookupIndexes]);
         }
 
-        const newlyCreatedFeatures = [];
-        for (const [tag, lookupIndices] of Object.entries(featureLookupsMap)) {
-            const matchingRecords = features.filter(f => f.tag === tag);
-            if (matchingRecords.length === 0) {
-                const record = { tag: tag, feature: { featureParams: 0, lookupListIndexes: [] } };
-                features.push(record);
-                matchingRecords.push(record);
-                newlyCreatedFeatures.push(record);
-            }
-            matchingRecords.forEach(record => {
-                lookupIndices.forEach(idx => {
-                    if (!record.feature.lookupListIndexes.includes(idx)) {
-                        record.feature.lookupListIndexes.push(idx);
-                    }
-                });
-            });
-        }
-
-        function addFeatureToAllScripts(scriptsList, featureIdx) {
-             scriptsList.forEach(s => {
-                if (s.script.defaultLangSys) {
-                    if (!s.script.defaultLangSys.featureIndexes.includes(featureIdx)) {
-                        s.script.defaultLangSys.featureIndexes.push(featureIdx);
-                    }
-                }
-                if (s.script.langSysRecords) {
-                      s.script.langSysRecords.forEach(ls => {
-                        if (!ls.langSys.featureIndexes.includes(featureIdx)) {
-                            ls.langSys.featureIndexes.push(featureIdx);
-                        }
-                      });
-                }
-            });
-        }
-
-        newlyCreatedFeatures.forEach(record => {
-             addFeatureToAllScripts(scripts, features.indexOf(record));
-        });
+        registerFeaturesAndLookups(scripts, features, featureLookupsMap);
 
         try {
             return writeGSUBTable(scripts, features, lookups);
