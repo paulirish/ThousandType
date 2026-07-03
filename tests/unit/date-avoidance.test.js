@@ -60,7 +60,8 @@ test('Date Avoidance (YYYYMMDD)', async () => {
     
     // Let's verify that lAvoid contains some rules (we can inspect its structure).
     // Lookup Type 8 has reverse chaining contextual single substitution subtables.
-    assert.strictEqual(lAvoid.subtables.length, 10, 'l_avoid should have 10 subtables');
+    // 10 for YYYYMMDD + 6 for 4-digit years = 16
+    assert.strictEqual(lAvoid.subtables.length, 16, 'l_avoid should have 16 subtables');
     const captureId = patchedFont.glyphNames.names.indexOf('thsp.capture3');
     const ignoreCaptureId = patchedFont.glyphNames.names.indexOf('thsp.ignore_capture');
     
@@ -100,4 +101,41 @@ test('Date Avoidance (YYYYMMDD)', async () => {
 
     const dgspLastFive = dgsp.feature.lookupListIndexes.slice(-5);
     assert.deepStrictEqual(dgspLastFive, expectedDgspIndexes, `'dgsp' feature should end with lookup indexes ${expectedDgspIndexes}`);
+});
+
+test('4-Digit Number Avoidance (ALL)', async () => {
+    const ttfBuffer = fs.readFileSync(path.join(__dirname, '../../test_fonts/Roboto-Regular.ttf'));
+    const arrayBuffer = ttfBuffer.buffer.slice(ttfBuffer.byteOffset, ttfBuffer.byteOffset + ttfBuffer.byteLength);
+
+    const patchedBuffer = DigitGrouper.patchFont(arrayBuffer);
+    const patchedFont = opentype.parse(patchedBuffer);
+
+    const gsub = patchedFont.tables.gsub;
+    assert.ok(gsub, 'GSUB table should exist');
+
+    const originalFont = opentype.parse(arrayBuffer);
+    const originalLookupsCount = originalFont.tables.gsub ? originalFont.tables.gsub.lookups.length : 0;
+    const addedLookups = gsub.lookups.slice(originalLookupsCount);
+
+    // L_avoid (Type 8) should be at originalLookupsCount + 1
+    const lAvoid = addedLookups[1];
+    assert.strictEqual(lAvoid.lookupType, 8, 'l_avoid should be lookup type 8');
+
+    // 8-digit rules (10) + 4-digit rules (6) = 16 subtables
+    assert.strictEqual(lAvoid.subtables.length, 16, 'l_avoid should have 16 subtables (10 for YYYYMMDD + 6 for all 4-digit numbers)');
+
+    const captureId = patchedFont.glyphNames.names.indexOf('thsp.capture3');
+    const ignoreCaptureId = patchedFont.glyphNames.names.indexOf('thsp.ignore_capture');
+
+    // Rule 10: 4-digit Boundary Guard (digit before dddd) -> NOOP
+    assert.deepStrictEqual(lAvoid.subtables[10].substitutes, [captureId], 'Rule 11 (Boundary Guard) should be NOOP');
+
+    // Rule 11: 4-digit Boundary Guard (digit after dddd) -> NOOP
+    assert.deepStrictEqual(lAvoid.subtables[11].substitutes, [captureId], 'Rule 12 (Boundary Guard) should be NOOP');
+
+    // Rule 12-15: 4-digit detector and cascade
+    assert.deepStrictEqual(lAvoid.subtables[12].substitutes, [ignoreCaptureId], 'Rule 13 should substitute to ignore capture');
+    assert.deepStrictEqual(lAvoid.subtables[13].substitutes, [ignoreCaptureId], 'Rule 14 should substitute to ignore capture');
+    assert.deepStrictEqual(lAvoid.subtables[14].substitutes, [ignoreCaptureId], 'Rule 15 should substitute to ignore capture');
+    assert.deepStrictEqual(lAvoid.subtables[15].substitutes, [ignoreCaptureId], 'Rule 16 should substitute to ignore capture');
 });

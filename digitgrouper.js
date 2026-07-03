@@ -203,7 +203,7 @@
         });
 
         const rules = [
-            // --- BOUNDARY GUARDS ---
+            // --- YYYYMMDD BOUNDARY GUARDS ---
             // If the YYYYMMDD pattern is part of a longer sequence of digits (e.g., 9+ digits),
             // we must NOT apply date avoidance. These two rules match 9-digit sequences and
             // preserve GLYPH_CAPTURE (noop) so that standard grouping rules can apply to them.
@@ -249,7 +249,35 @@
 
             // 9. Capture between Y1 and Y2: Matches if preceded by Y1 and followed by Y2 + I + Y3 + I + Y4 + I + M1 + I + M2 + I + D1 + I + D2 + I.
             // Matches: Y1 <TARGET> Y2 I Y3 I Y4 I M1 I M2 I D1 I D2 I
-            makeAvoidRuleLTR([D_Y1], [D_any, I, D_any, I, D_any, I, D_M1, I, D_any, I, D_D1, I, D_any, I], GLYPH_IGNORE_CAPTURE)
+            makeAvoidRuleLTR([D_Y1], [D_any, I, D_any, I, D_any, I, D_M1, I, D_any, I, D_D1, I, D_any, I], GLYPH_IGNORE_CAPTURE),
+
+            // --- 4-DIGIT YEAR BOUNDARY GUARDS ---
+            // These ensure avoidance only applies to isolated 4-digit numbers (e.g., 2026)
+            // and not parts of larger numbers (e.g., 12026).
+
+            // 10. Boundary Guard: 5+ digits with extra digit before dddd (e.g. ddddd)
+            makeAvoidRuleLTR([D_any, D_any, C, D_any, C, D_any, C, D_any], [], GLYPH_CAPTURE),
+
+            // 11. Boundary Guard: 5+ digits with extra digit after dddd (e.g. ddddd)
+            makeAvoidRuleLTR([D_any, C, D_any, C, D_any, C, D_any], [D_any], GLYPH_CAPTURE),
+
+            // --- 4-DIGIT DETECTOR & CASCADING REPLACEMENT ---
+
+            // 12. Rightmost capture: Initiates cascade if preceded by 4 digits.
+            // Matches: d1 C d2 C d3 C d4 <TARGET>
+            makeAvoidRuleLTR([D_any, C, D_any, C, D_any, C, D_any], [], GLYPH_IGNORE_CAPTURE),
+
+            // 13. Capture between d3 and d4: Matches if preceded by d1..d3 and followed by d4 + I.
+            // Matches: d1 C d2 C d3 <TARGET> d4 I
+            makeAvoidRuleLTR([D_any, C, D_any, C, D_any], [D_any, I], GLYPH_IGNORE_CAPTURE),
+
+            // 14. Capture between d2 and d3: Matches if preceded by d1..d2 and followed by d3 + I + d4 + I.
+            // Matches: d1 C d2 <TARGET> d3 I d4 I
+            makeAvoidRuleLTR([D_any, C, D_any], [D_any, I, D_any, I], GLYPH_IGNORE_CAPTURE),
+
+            // 15. Capture between d1 and d2: Matches if preceded by d1 and followed by d2 + I + d3 + I + d4 + I.
+            // Matches: d1 <TARGET> d2 I d3 I d4 I
+            makeAvoidRuleLTR([D_any], [D_any, I, D_any, I, D_any, I], GLYPH_IGNORE_CAPTURE)
         ];
 
         return buildGSUBLookup(8, rules, glyphMap);
