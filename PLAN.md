@@ -82,3 +82,6 @@ This document tracks planned improvements, roadmap phases, and known bugs.
   - [x] Patch fonts using the bundled `DigitGrouper` and return them as data/blob URLs or ArrayBuffers.
 - [x] **Caching**: Implement URL-based caching using `IndexedDB` in the extension's background script to store patched font buffers, avoiding re-patching on every page load.
 
+## Phase 5: Refinements & Bug Fixes
+- [x] **Avoid grouping 4-digit years**:
+  - Implement GSUB rules to detect and avoid grouping 4-digit numbers in the 1000-2999 range when they appear in isolation.
