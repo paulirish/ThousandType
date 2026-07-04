@@ -8,27 +8,6 @@ const originalHas = FontFaceSetProto.has;
 const originalDelete = FontFaceSetProto.delete;
 const originalClear = FontFaceSetProto.clear;
 
-// Helper functions for base64 conversion
-function arrayBufferToBase64(buffer) {
-  let binary = '';
-  const bytes = new Uint8Array(buffer);
-  const len = bytes.byteLength;
-  for (let i = 0; i < len; i++) {
-    binary += String.fromCharCode(bytes[i]);
-  }
-  return btoa(binary);
-}
-
-function base64ToArrayBuffer(base64) {
-  const binaryString = atob(base64);
-  const len = binaryString.length;
-  const bytes = new Uint8Array(len);
-  for (let i = 0; i < len; i++) {
-    bytes[i] = binaryString.charCodeAt(i);
-  }
-  return bytes.buffer;
-}
-
 // Maps to keep track of original and patched FontFace objects
 const originalToPatched = new Map();
 const patchedToOriginal = new Map();
@@ -42,12 +21,18 @@ function requestPatch(payload) {
   console.log(`ThousandType: requestPatch called, id=${id}, url=${payload.url || ''}`);
   return new Promise((resolve, reject) => {
     pendingRequests.set(id, { resolve, reject });
+
+    const transferables = [];
+    if (payload.buffer instanceof ArrayBuffer) {
+      transferables.push(payload.buffer);
+    }
+
     window.postMessage({
       source: 'ThousandType-Inject',
       id,
       type: 'PATCH_FONT',
       ...payload
-    }, '*');
+    }, '*', transferables);
   });
 }
 
@@ -76,9 +61,8 @@ window.addEventListener('message', (event) => {
     pendingRequests.delete(id);
     if (success) {
       if (patchedBuffer !== undefined) {
-        console.log(`ThousandType: Patch response success, id=${id}, buffer size=${patchedBuffer.length}`);
-        // Decode base64 to ArrayBuffer
-        pending.resolve(base64ToArrayBuffer(patchedBuffer));
+        console.log(`ThousandType: Patch response success, id=${id}, buffer size=${patchedBuffer.byteLength}`);
+        pending.resolve(patchedBuffer);
       } else if (cssText !== undefined) {
         console.log(`ThousandType: CSS response success, id=${id}, content length=${cssText.length}`);
         pending.resolve(cssText);
@@ -151,9 +135,8 @@ FontFace.prototype.load = function() {
         if (this.__tt_fontUrl) {
           patchedBuffer = await requestPatch({ url: this.__tt_fontUrl });
         } else {
-          // Send buffer as base64 string
-          const base64Buffer = arrayBufferToBase64(this.__tt_fontBuffer);
-          patchedBuffer = await requestPatch({ buffer: base64Buffer });
+          // Send buffer directly
+          patchedBuffer = await requestPatch({ buffer: this.__tt_fontBuffer.slice(0) });
         }
 
         const blob = new Blob([patchedBuffer], { type: 'font/woff2' });
