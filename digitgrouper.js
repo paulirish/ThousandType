@@ -369,7 +369,7 @@
         };
 
         const pinch_right_3 = buildGSUBLookup(8, {
-            backtrack: [sepNames, digitGlyphs, digitGlyphs],
+            backtrack: [digitGlyphs, digitGlyphs, sepNames],
             coverage: digitGlyphs,
             lookahead: [],
             substitutions: getShiftSubstitutions('rt_1_3')
@@ -377,13 +377,13 @@
 
         const pinch_right_2 = buildGSUBLookup(8, [
             {
-                backtrack: [sepNames, digitGlyphs],
+                backtrack: [digitGlyphs, sepNames],
                 coverage: digitGlyphs,
                 lookahead: [getMappedDigits('rt_1_3')],
                 substitutions: getShiftSubstitutions('rt_2_3')
             },
             {
-                backtrack: [sepNames, digitGlyphs],
+                backtrack: [digitGlyphs, sepNames],
                 coverage: digitGlyphs,
                 lookahead: [],
                 substitutions: getShiftSubstitutions('rt_1_2')
