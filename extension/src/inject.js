@@ -283,12 +283,13 @@ async function processCSS(cssText, stylesheetUrl) {
   const fontFaceRegex = /@font-face\s*\{([^}]+)\}/gi;
   let match;
   const promises = [];
-  let foundCount = 0;
+  let foundCountTotal = 0;
 
   while ((match = fontFaceRegex.exec(cssText)) !== null) {
-    foundCount++;
+    foundCountTotal++;
+    const currentBlockIdx = foundCountTotal;
     const blockContent = match[1];
-    console.log(`ThousandType: Found @font-face block #${foundCount}:`, blockContent.trim().substring(0, 100) + '...');
+    console.log(`ThousandType: Found @font-face block #${currentBlockIdx}:`, blockContent.trim().substring(0, 100) + '...');
     promises.push((async () => {
       const srcRegex = /(src\s*:\s*)([^;]+)/i;
       const srcMatch = blockContent.match(srcRegex);
@@ -296,13 +297,13 @@ async function processCSS(cssText, stylesheetUrl) {
         const prefix = srcMatch[1];
         const srcVal = srcMatch[2];
         try {
-          console.log(`ThousandType: Patching src string for block #${foundCount}:`, srcVal);
+          console.log(`ThousandType: Patching src string for block #${currentBlockIdx}:`, srcVal);
           const patchedSrcVal = await patchSrcString(srcVal, stylesheetUrl);
-          console.log(`ThousandType: Patched src string for block #${foundCount} to:`, patchedSrcVal.substring(0, 100) + '...');
+          console.log(`ThousandType: Patched src string for block #${currentBlockIdx} to:`, patchedSrcVal.substring(0, 100) + '...');
           const newBlockContent = blockContent.replace(srcRegex, `$1${patchedSrcVal}`);
           return `@font-face {${newBlockContent}}`;
         } catch (err) {
-          console.warn(`ThousandType: processCSS error patching block #${foundCount}:`, err);
+          console.warn(`ThousandType: processCSS error patching block #${currentBlockIdx}:`, err);
           return null;
         }
       }
@@ -310,7 +311,7 @@ async function processCSS(cssText, stylesheetUrl) {
     })());
   }
 
-  console.log(`ThousandType: Total @font-face blocks found: ${foundCount}`);
+  console.log(`ThousandType: Total @font-face blocks found: ${foundCountTotal}`);
   const results = await Promise.all(promises);
   return results.filter(Boolean).join('\n');
 }
@@ -356,6 +357,10 @@ async function processStylesheet(sheet) {
     }
 
     if (cssText) {
+      // Fast-path: Skip if no @font-face is present
+      if (!cssText.toLowerCase().includes('@font-face')) {
+        return;
+      }
       console.log('ThousandType: CSS content extracted, length:', cssText.length);
       const overrides = await processCSS(cssText, href || document.baseURI);
       if (overrides) {
