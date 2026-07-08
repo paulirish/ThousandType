@@ -5,3 +5,6 @@ test_fonts/DG
 test-results
 *.log
 extension/dist
+extension-corp/
+.env
+.env.*

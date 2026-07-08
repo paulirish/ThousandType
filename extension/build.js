@@ -130,6 +130,45 @@ async function build() {
 
     fs.writeFileSync(bgPath, bgContent, 'utf8');
 
+    // Generate corporate extension clone if CORP_EXTENSION_KEY env var is present
+    try {
+      process.loadEnvFile(path.resolve(__dirname, '../.env'));
+    } catch (err) {
+      // .env file is optional
+    }
+
+    const corpKey = process.env.CORP_EXTENSION_KEY;
+    if (corpKey) {
+      const destDir = path.resolve(__dirname, '../extension-corp');
+      fs.mkdirSync(destDir, { recursive: true });
+      fs.mkdirSync(path.join(destDir, 'dist'), { recursive: true });
+
+      // Read and modify manifest.json
+      const manifestPath = path.resolve(__dirname, 'manifest.json');
+      const manifest = JSON.parse(fs.readFileSync(manifestPath, 'utf8'));
+      manifest.name = `${manifest.name} (Corp)`;
+      manifest.key = corpKey;
+
+      fs.writeFileSync(path.join(destDir, 'manifest.json'), JSON.stringify(manifest, null, 2), 'utf8');
+      console.log('Corporate manifest.json generated.');
+
+      // Copy dist files
+      const distSrcDir = path.resolve(__dirname, 'dist');
+      const files = fs.readdirSync(distSrcDir);
+      for (const file of files) {
+        const srcFile = path.join(distSrcDir, file);
+        const destFile = path.join(destDir, 'dist', file);
+        if (fs.statSync(srcFile).isFile()) {
+          fs.copyFileSync(srcFile, destFile);
+        }
+      }
+      console.log('Corporate extension files copied.');
+    } else {
+      console.log('CORP_EXTENSION_KEY not set; skipping corporate extension generation.');
+    }
+
+
+
   } catch (error) {
     console.error('Build failed:', error);
     process.exit(1);
