@@ -74,7 +74,14 @@ python3 -m http.server 3001
 
 ## Implementation Details
 
-The library manually constructs the binary GPOS table because `opentype.js`'s default writer does not support complex GPOS lookups (specifically Type 8). It then injects this table into the font file structure. Monospace fonts are handled specially by either GPOS shifts (with 0-width space/underscore separators) or GSUB alternate character substitutions (for terminals).
+The library manually constructs the binary GPOS table because `opentype.js`'s default writer does not support complex GPOS lookups (specifically Type 8). It then injects this table into the font file structure.
+
+### Monospace & Terminal Positioning Modes
+
+Monospaced fonts require special handling to ensure digit separators do not disrupt the strict grid of character cells:
+
+*   **Standard Monospace (GPOS Shifts)**: When `options.terminal` is false, digit grouping is achieved by injecting a zero-width separator glyph (e.g. `thsp.sep3_underscore` for underscores) and applying **GPOS (Glyph Positioning)** rules to shift the surrounding digits. This is highly efficient and fully supported by web browsers.
+*   **Terminal Mode (GSUB Alternate Substitution)**: When `options.terminal` is true, we bypass GPOS. Many terminal emulators (like iTerm2, Alacritty) and text editors (like VS Code or Vim) ignore GPOS positioning shifts or suffer cursor alignment issues if they are applied. Instead, we use **GSUB (Glyph Substitution)** to swap standard digits with pre-shifted alternate glyphs (e.g., `zero.rt_1_1`). The zero-width separator is still drawn, but because cell advances are completely unchanged, the character grid and cursor coordinates remain perfectly aligned.
 
 ## Maintainer Notes: Vendored `opentype.js`
 
