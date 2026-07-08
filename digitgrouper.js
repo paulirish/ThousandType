@@ -968,11 +968,11 @@
             pad = 1;
         }
 
-        const isMonospacedAndNotTerminal = Monospace.isFontMonospaced(font) && !options.terminal;
+        const isMonospaced = Monospace.isFontMonospaced(font);
         let origUnderscoreWidth = 0;
         let scaleX = 1.0;
         let dx = 0;
-        if (isMonospacedAndNotTerminal && underscoreIndex !== 0 && underscoreIndex < numGlyphs) {
+        if (isMonospaced && underscoreIndex !== 0 && underscoreIndex < numGlyphs) {
             const newHmtxView = new DataView(newHmtxData.buffer, newHmtxData.byteOffset, newHmtxData.byteLength);
             origUnderscoreWidth = newHmtxView.getUint16(underscoreIndex * 4);
             scaleX = origUnderscoreWidth > 0 ? (visualGapSize / origUnderscoreWidth) * 2 : 1.0;
@@ -980,7 +980,7 @@
         }
 
         let finalUnderscoreSize;
-        if (isMonospacedAndNotTerminal) {
+        if (isMonospaced) {
             finalUnderscoreSize = 22;
         } else {
             finalUnderscoreSize = underscoreGlyfData.length + pad;
@@ -1012,7 +1012,7 @@
         newGlyfData.set(glyfData, 0);
 
         const newGlyfView = new DataView(newGlyfData.buffer, newGlyfData.byteOffset, newGlyfData.byteLength);
-        if (isMonospacedAndNotTerminal) {
+        if (isMonospaced) {
             const origHeader = getGlyphHeader(underscoreIndex) || { xMin: 0, yMin: 0, xMax: 0, yMax: 0 };
             Monospace.writeMonospaceUnderscoreComposite(newGlyfView, glyfData.length, origHeader, scaleX, dx, underscoreIndex);
         } else {
