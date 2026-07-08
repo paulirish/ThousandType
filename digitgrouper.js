@@ -369,7 +369,7 @@
         };
 
         const pinch_right_3 = buildGSUBLookup(8, {
-            backtrack: [digitGlyphs, digitGlyphs, sepNames],
+            backtrack: [sepNames, digitGlyphs, digitGlyphs],
             coverage: digitGlyphs,
             lookahead: [],
             substitutions: getShiftSubstitutions('rt_1_3')
@@ -377,13 +377,13 @@
 
         const pinch_right_2 = buildGSUBLookup(8, [
             {
-                backtrack: [digitGlyphs, sepNames],
+                backtrack: [sepNames, digitGlyphs],
                 coverage: digitGlyphs,
                 lookahead: [getMappedDigits('rt_1_3')],
                 substitutions: getShiftSubstitutions('rt_2_3')
             },
             {
-                backtrack: [digitGlyphs, sepNames],
+                backtrack: [sepNames, digitGlyphs],
                 coverage: digitGlyphs,
                 lookahead: [],
                 substitutions: getShiftSubstitutions('rt_1_2')
@@ -1717,7 +1717,10 @@
     function buildGSUBLookupType8(rules, glyphMap) {
         const rulesArray = Array.isArray(rules) ? rules : [rules];
         const subtables = rulesArray.map(rule => {
-            const backtrackCoverages = rule.backtrack.map(names => {
+            // OpenType GSUB Lookup Type 8 requires backtrack coverages to be written in reverse (backtracking) order,
+            // starting from the glyph immediately to the left of the input sequence.
+            // We reverse the array here so callers can specify the backtrack pattern in natural left-to-right reading order.
+            const backtrackCoverages = [...rule.backtrack].reverse().map(names => {
                 return {
                     format: 1,
                     glyphs: names.map(name => glyphMap[name]).sort((a, b) => a - b)
