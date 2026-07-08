@@ -47,6 +47,59 @@
     }
 
 
+    function renameFontNames(names, suffix) {
+        const platforms = ['unicode', 'macintosh', 'windows'];
+        platforms.forEach(platform => {
+            if (!names[platform]) return;
+            
+            // 1. Update fontFamily
+            if (names[platform].fontFamily) {
+                for (const lang in names[platform].fontFamily) {
+                    names[platform].fontFamily[lang] = names[platform].fontFamily[lang].trim() + ' ' + suffix;
+                }
+            }
+            
+            // 2. Update preferredFamily
+            if (names[platform].preferredFamily) {
+                for (const lang in names[platform].preferredFamily) {
+                    names[platform].preferredFamily[lang] = names[platform].preferredFamily[lang].trim() + ' ' + suffix;
+                }
+            }
+
+            // 3. Update postScriptName (must not contain spaces)
+            if (names[platform].postScriptName) {
+                for (const lang in names[platform].postScriptName) {
+                    const orig = names[platform].postScriptName[lang].trim();
+                    let renamed;
+                    if (orig.includes('-')) {
+                        const parts = orig.split('-');
+                        parts[0] = parts[0] + suffix;
+                        renamed = parts.join('-');
+                    } else {
+                        renamed = orig + suffix;
+                    }
+                    names[platform].postScriptName[lang] = renamed;
+                }
+            }
+
+            // 4. Update fullName
+            if (names[platform].fullName) {
+                for (const lang in names[platform].fullName) {
+                    const origFullName = names[platform].fullName[lang].trim();
+                    const origFamily = names[platform].fontFamily ? names[platform].fontFamily[lang] : '';
+                    if (origFamily) {
+                        const familyWithoutSuffix = origFamily.substring(0, origFamily.length - (suffix.length + 1));
+                        if (origFullName.startsWith(familyWithoutSuffix)) {
+                            names[platform].fullName[lang] = origFullName.replace(familyWithoutSuffix, origFamily);
+                            continue;
+                        }
+                    }
+                    names[platform].fullName[lang] = origFullName + ' ' + suffix;
+                }
+            }
+        });
+    }
+
     function ensureCffGlyphNames(font) {
         if ((!font.glyphNames.names || font.glyphNames.names.length === 0) && font.cffEncoding) {
             font.glyphNames.names = font.cffEncoding.charset.slice();
@@ -1222,6 +1275,11 @@
                 case 'GSUB': return gsubData;
                 case 'GPOS': return gposData || getTable('GPOS');
                 case 'head': return newHeadData;
+                case 'name':
+                    if (options.newNameTableData) {
+                        return options.newNameTableData;
+                    }
+                    // falls through
                 default: {
                     const entry = tableMap[tag];
                     return new Uint8Array(arrayBuffer, entry.offset, entry.length);
@@ -1324,6 +1382,15 @@
         ensureDigitGlyphNames(font, glyphMap);
         ensureCffGlyphNames(font);
         addNewGlyphs(font, gapSize, visualGapSize, options, glyphMap);
+
+        if (options.renameSuffix) {
+            renameFontNames(font.names, options.renameSuffix);
+            if (font.tables && font.tables.name) {
+                font.tables.name = font.names;
+            }
+            const tempBaseFontBuffer = serializeBaseFont(font);
+            options.newNameTableData = getTableData(tempBaseFontBuffer, 'name');
+        }
 
         performance.mark('patchFont:tables:start');
         const gsubData = buildDigitGroupingGSUBTable(font, glyphMap, originalGSUBLookupBlobs, options);

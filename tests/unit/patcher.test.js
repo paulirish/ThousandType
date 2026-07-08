@@ -169,3 +169,32 @@ test('Custom Options Verification', () => {
     const dgsp = gsub.features.find(f => f.tag === 'dgsp');
     assert.strictEqual(dgsp, undefined, "(custom options) 'dgsp' should not be present.");
 });
+
+test('Rename Suffix option (renameSuffix) renames font family, full name, and PostScript name', () => {
+    const ttfBuffer = fs.readFileSync(path.join(__dirname, '../../test_fonts/Roboto-Regular.ttf'));
+    const arrayBuffer = ttfBuffer.buffer.slice(ttfBuffer.byteOffset, ttfBuffer.byteOffset + ttfBuffer.byteLength);
+
+    const originalFont = opentype.parse(arrayBuffer);
+    const platform = originalFont.names.windows ? 'windows' : (originalFont.names.macintosh ? 'macintosh' : 'unicode');
+    
+    const origFamily = originalFont.names[platform].fontFamily.en;
+    const origFull = originalFont.names[platform].fullName.en;
+    const origPostScript = originalFont.names[platform].postScriptName.en;
+
+    const patchedBuffer = DigitGrouper.patchFont(arrayBuffer, { renameSuffix: 'TT' });
+    const patchedFont = opentype.parse(patchedBuffer);
+
+    const targetNames = patchedFont.names[platform];
+    assert.strictEqual(targetNames.fontFamily.en, origFamily + ' TT', `${platform} fontFamily should be renamed`);
+    assert.strictEqual(targetNames.fullName.en, origFull.replace(origFamily, origFamily + ' TT'), `${platform} fullName should be renamed`);
+    
+    let expectedPostScript;
+    if (origPostScript.includes('-')) {
+        const parts = origPostScript.split('-');
+        parts[0] = parts[0] + 'TT';
+        expectedPostScript = parts.join('-');
+    } else {
+        expectedPostScript = origPostScript + 'TT';
+    }
+    assert.strictEqual(targetNames.postScriptName.en, expectedPostScript, `${platform} postScriptName should be renamed`);
+});
