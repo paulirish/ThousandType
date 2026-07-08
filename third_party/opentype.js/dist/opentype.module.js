@@ -3554,15 +3554,21 @@ function parseCmapTable(data, start) {
   const platform0Encodings = [0, 1, 2, 3, 4, 6];
   const platform3Encodings = [0, 1, 10];
   for (let i = cmap.numTables - 1; i >= 0; i -= 1) {
-    platformId = parse_default.getUShort(data, start + 4 + i * 8);
-    encodingId = parse_default.getUShort(data, start + 4 + i * 8 + 2);
-    if (platformId === 3 && platform3Encodings.includes(encodingId) || platformId === 0 && platform0Encodings.includes(encodingId) || platformId === 1 && encodingId === 0) {
-      if (offset > 0) continue;
-      offset = parse_default.getULong(data, start + 4 + i * 8 + 4);
-      if (format14Parser) {
-        break;
+    const pId = parse_default.getUShort(data, start + 4 + i * 8);
+    const eId = parse_default.getUShort(data, start + 4 + i * 8 + 2);
+    if (pId === 3 && platform3Encodings.includes(eId) || pId === 0 && platform0Encodings.includes(eId) || pId === 1 && eId === 0) {
+      const tempOffset = parse_default.getULong(data, start + 4 + i * 8 + 4);
+      const format = parse_default.getUShort(data, start + tempOffset);
+      if (format === 0 || format === 4 || format === 12 || format === 13) {
+        if (offset > 0) continue;
+        offset = tempOffset;
+        platformId = pId;
+        encodingId = eId;
+        if (format14Parser) {
+          break;
+        }
       }
-    } else if (platformId === 0 && encodingId === 5) {
+    } else if (pId === 0 && eId === 5) {
       format14offset = parse_default.getULong(data, start + 4 + i * 8 + 4);
       format14Parser = new parse_default.Parser(data, start + format14offset);
       if (format14Parser.parseUShort() !== 14) {
