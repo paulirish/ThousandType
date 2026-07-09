@@ -55,7 +55,7 @@ test('Error Handling & Parameter Validation', async (t) => {
     );
   });
 
-  await t.test('Font with no digits throws error', () => {
+  await t.test('Font with no digits is skipped gracefully', () => {
     const font = new opentype.Font({
       familyName: 'NoDigits',
       styleName: 'Regular',
@@ -69,9 +69,12 @@ test('Error Handling & Parameter Validation', async (t) => {
     });
     const buffer = font.toArrayBuffer();
 
-    assert.throws(
-      () => DigitGrouper.patchFont(buffer),
-      /No digit glyphs found in font/
-    );
+    const result = DigitGrouper.patchFont(buffer);
+    assert.strictEqual(result.byteLength, buffer.byteLength, 'Returned buffer size should match original');
+    const originalView = new Uint8Array(buffer);
+    const resultView = new Uint8Array(result);
+    for (let i = 0; i < originalView.length; i++) {
+        assert.strictEqual(resultView[i], originalView[i], 'Buffer bytes must be identical');
+    }
   });
 });
