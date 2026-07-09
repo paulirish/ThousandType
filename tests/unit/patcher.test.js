@@ -231,6 +231,114 @@ test('Apple AAT tables (morx, feat, mort) are stripped during patching', () => {
     assert.ok(font, 'patched font parses successfully');
 });
 
+test('Apple AAT tables (morx, feat) are stripped from system Menlo.ttc if present', () => {
+    const systemMenloPath = '/System/Library/Fonts/Menlo.ttc';
+    if (!fs.existsSync(systemMenloPath)) {
+        // Skip on non-macOS systems (e.g. CI environments running Linux/Windows)
+        return;
+    }
+
+    const ttcBuffer = fs.readFileSync(systemMenloPath);
+    const arrayBuffer = ttcBuffer.buffer.slice(ttcBuffer.byteOffset, ttcBuffer.byteOffset + ttcBuffer.byteLength);
+
+    // Unpack first sub-font from TTC
+    const offsets = unpackTtc(arrayBuffer);
+    assert.ok(offsets.length > 0, 'Menlo.ttc should have at least one font');
+    const subFontBuffer = extractFontFromTtc(arrayBuffer, offsets[0]);
+
+    // Verify it originally has morx and feat tables
+    const beforeTags = getTableTags(subFontBuffer);
+    assert.ok(beforeTags.includes('feat'), 'original Menlo should contain feat table');
+    assert.ok(beforeTags.includes('morx'), 'original Menlo should contain morx table');
+
+    // Patch the font
+    const patchedBuffer = DigitGrouper.patchFont(subFontBuffer, { terminal: true });
+
+    // Verify that the patched font has morx/feat stripped
+    const afterTags = getTableTags(patchedBuffer);
+    assert.ok(!afterTags.includes('feat'), 'patched Menlo should not contain feat table');
+    assert.ok(!afterTags.includes('morx'), 'patched Menlo should not contain morx table');
+
+    // Ensure it parses successfully
+    const font = opentype.parse(patchedBuffer);
+    assert.ok(font, 'patched Menlo parses successfully');
+});
+
+function unpackTtc(buffer) {
+    const view = new DataView(buffer);
+    const signature = String.fromCharCode(view.getUint8(0), view.getUint8(1), view.getUint8(2), view.getUint8(3));
+    if (signature !== 'ttcf') {
+        throw new Error('Not a TTC file');
+    }
+    const numFonts = view.getUint32(8);
+    const offsets = [];
+    for (let i = 0; i < numFonts; i++) {
+        offsets.push(view.getUint32(12 + i * 4));
+    }
+    return offsets;
+}
+
+function extractFontFromTtc(ttcBuffer, fontOffset) {
+    const ttcView = new DataView(ttcBuffer);
+    const sfntVersion = ttcView.getUint32(fontOffset);
+    const numTables = ttcView.getUint16(fontOffset + 4);
+    
+    const tables = [];
+    for (let i = 0; i < numTables; i++) {
+        const recordOffset = fontOffset + 12 + i * 16;
+        const tag = String.fromCharCode(
+            ttcView.getUint8(recordOffset),
+            ttcView.getUint8(recordOffset + 1),
+            ttcView.getUint8(recordOffset + 2),
+            ttcView.getUint8(recordOffset + 3)
+        );
+        const checksum = ttcView.getUint32(recordOffset + 4);
+        const origOffset = ttcView.getUint32(recordOffset + 8);
+        const length = ttcView.getUint32(recordOffset + 12);
+        
+        const data = new Uint8Array(ttcBuffer, origOffset, length);
+        tables.push({ tag, checksum, length, data });
+    }
+    
+    tables.sort((a, b) => a.tag.localeCompare(b.tag));
+    
+    let offset = 12 + numTables * 16;
+    tables.forEach(t => {
+        while (offset % 4 !== 0) offset++;
+        t.newOffset = offset;
+        offset += t.length;
+    });
+    
+    const standaloneBuffer = new ArrayBuffer(offset);
+    const newBytes = new Uint8Array(standaloneBuffer);
+    const newView = new DataView(standaloneBuffer);
+    
+    newView.setUint32(0, sfntVersion);
+    newView.setUint16(4, numTables);
+    const entrySelector = Math.floor(Math.log2(numTables));
+    const searchRange = Math.pow(2, entrySelector) * 16;
+    const rangeShift = numTables * 16 - searchRange;
+    newView.setUint16(6, searchRange);
+    newView.setUint16(8, entrySelector);
+    newView.setUint16(10, rangeShift);
+    
+    for (let i = 0; i < numTables; i++) {
+        const t = tables[i];
+        const recordOffset = 12 + i * 16;
+        
+        for (let j = 0; j < 4; j++) {
+            newView.setUint8(recordOffset + j, t.tag.charCodeAt(j));
+        }
+        newView.setUint32(recordOffset + 4, t.checksum);
+        newView.setUint32(recordOffset + 8, t.newOffset);
+        newView.setUint32(recordOffset + 12, t.length);
+        
+        newBytes.set(t.data, t.newOffset);
+    }
+    
+    return standaloneBuffer;
+}
+
 function getTableTags(arrayBuffer) {
     const parsed = WriterUtils.parseSfntDirectory(arrayBuffer);
     return parsed ? parsed.tables.map(t => t.tag) : [];
