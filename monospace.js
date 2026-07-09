@@ -192,7 +192,7 @@
         });
 
         try {
-            return writeGPOSTable(scripts, features, lookups);
+            return writeGPOSTable(scripts, features, lookups, options.origLookupListBytesGPOS);
         } catch (e) {
             console.warn("Failed to merge existing GPOS. Overwriting with minimal GPOS.", e);
             const cleanFeatures = [];
@@ -351,13 +351,37 @@
         newGlyfView.setInt16(offset + 20, 0x4000); // scaleY
     }
 
-    function writeGPOSTable(scripts, features, lookups) {
+    function writeGPOSTable(scripts, features, lookups, origLookupListBytes) {
         const writer = new WriterUtils.BinaryWriter();
         writer.addULong(0x00010000); // Version 1.0
 
         const writeScripts = WriterUtils.writeSingleOffset(writer, 0, (w) => WriterUtils.writeScriptList(w, scripts));
         const writeFeatures = WriterUtils.writeSingleOffset(writer, 0, (w) => WriterUtils.writeFeatureList(w, features));
-        const writeLookups = WriterUtils.writeSingleOffset(writer, 0, (w) => WriterUtils.writeLookupList(w, lookups, writeGPOSLookupTable));
+        
+        let writeLookups;
+        if (origLookupListBytes) {
+            const firstNewLookupIdx = lookups.findIndex(l => !l.rawBytes);
+            const newLookups = firstNewLookupIdx === -1 ? [] : lookups.slice(firstNewLookupIdx);
+            
+            const newTablesBytes = [];
+            const newTablesOffsets = [];
+            let currentOffset = 0;
+            newLookups.forEach(lookup => {
+                const w = new WriterUtils.BinaryWriter();
+                writeGPOSLookupTable(w, lookup);
+                const bytes = w.getData();
+                newTablesBytes.push(bytes);
+                newTablesOffsets.push(currentOffset);
+                currentOffset += bytes.length;
+            });
+            
+            const mergedLookupListBytes = WriterUtils.mergeLookupList(origLookupListBytes, newTablesBytes, newTablesOffsets);
+            writeLookups = WriterUtils.writeSingleOffset(writer, 0, (w) => {
+                w.addBytes(mergedLookupListBytes);
+            });
+        } else {
+            writeLookups = WriterUtils.writeSingleOffset(writer, 0, (w) => WriterUtils.writeLookupList(w, lookups, writeGPOSLookupTable));
+        }
 
         writeScripts();
         writeFeatures();
