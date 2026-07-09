@@ -25,11 +25,16 @@ window.addEventListener('message', (event) => {
       }
 
       if (response && response.success) {
+        const transferables = [];
+        if (response.patchedBuffer instanceof ArrayBuffer) {
+          transferables.push(response.patchedBuffer);
+        }
+
         window.postMessage({
           source: 'ThousandType-Content',
           id,
           ...response
-        }, '*');
+        }, '*', transferables);
       } else {
         window.postMessage({
           source: 'ThousandType-Content',

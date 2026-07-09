@@ -35,27 +35,6 @@ console.log('ThousandType Background worker active.');
 console.log('DEBUG: Object.getOwnPropertyNames is native:', Object.getOwnPropertyNames.toString().includes('[native code]'), Object.getOwnPropertyNames.toString());
 console.log('DEBUG: Object.keys is native:', Object.keys.toString().includes('[native code]'), Object.keys.toString());
 
-// Helper functions for base64 conversion
-function arrayBufferToBase64(buffer) {
-  let binary = '';
-  const bytes = new Uint8Array(buffer);
-  const len = bytes.byteLength;
-  for (let i = 0; i < len; i++) {
-    binary += String.fromCharCode(bytes[i]);
-  }
-  return btoa(binary);
-}
-
-function base64ToArrayBuffer(base64) {
-  const binaryString = atob(base64);
-  const len = binaryString.length;
-  const bytes = new Uint8Array(len);
-  for (let i = 0; i < len; i++) {
-    bytes[i] = binaryString.charCodeAt(i);
-  }
-  return bytes.buffer;
-}
-
 // Handle messages from content scripts
 chrome.runtime.onMessage.addListener((message, sender, sendResponse) => {
   if (!message) return;
@@ -67,9 +46,7 @@ chrome.runtime.onMessage.addListener((message, sender, sendResponse) => {
     handlePatchFont(url, options, buffer)
       .then(result => {
         console.log(`SW BROWSER: handlePatchFont success, url=${url || ''}, buffer size=${result.byteLength}`);
-        // Convert resulting ArrayBuffer to base64 string
-        const base64Result = arrayBufferToBase64(result);
-        sendResponse({ success: true, patchedBuffer: base64Result });
+        sendResponse({ success: true, patchedBuffer: result });
       })
       .catch(error => {
         console.error(`SW BROWSER: Failed to patch font ${url || 'buffer'}:`, error);
@@ -102,7 +79,7 @@ chrome.runtime.onMessage.addListener((message, sender, sendResponse) => {
   }
 });
 
-async function handlePatchFont(url, options = {}, bufferBase64 = null) {
+async function handlePatchFont(url, options = {}, buffer = null) {
   // 1. Check cache first if url is provided
   if (url) {
     const cached = await getCachedFont(url);
@@ -123,9 +100,8 @@ async function handlePatchFont(url, options = {}, bufferBase64 = null) {
       throw new Error(`Failed to fetch font from ${url}: Status ${response.status}`);
     }
     originalBuffer = await response.arrayBuffer();
-  } else if (bufferBase64) {
-    // Decode incoming base64 to ArrayBuffer
-    originalBuffer = base64ToArrayBuffer(bufferBase64);
+  } else if (buffer) {
+    originalBuffer = buffer;
   } else {
     throw new Error('Both url and buffer are missing in patch request');
   }
