@@ -66,3 +66,28 @@ test('Roboto-Black.ttf patching preserves hinting and outlines format', () => {
   const dgsp = gsub.features.find(f => f.tag === 'dgsp');
   assert.ok(dgsp, "'dgsp' feature missing in GSUB");
 });
+
+test('Roboto-subset.woff2 patching preserves shared lookup tables and parses successfully', async () => {
+  const fontPath = path.join(__dirname, '../../test_fonts/roboto-subset.woff2');
+  const buffer = fs.readFileSync(fontPath);
+  const originalArrayBuffer = buffer.buffer.slice(buffer.byteOffset, buffer.byteOffset + buffer.byteLength);
+
+  // Since it is WOFF2, we must use patchFontAsync!
+  const patchedArrayBuffer = await DigitGrouper.patchFontAsync(originalArrayBuffer);
+  
+  // Verify that opentype.js can parse the patched font successfully
+  // without throwing any Coverage format / offset parsing errors!
+  const patchedFont = opentype.parse(patchedArrayBuffer);
+  
+  assert.ok(patchedFont, 'Patched font should parse successfully');
+  assert.ok(patchedFont.tables.gsub, 'Patched font should contain GSUB table');
+  
+  const gsub = patchedFont.tables.gsub;
+  assert.ok(gsub.lookups.length > 0, 'Patched font should have lookup tables');
+  
+  const calt = gsub.features.find(f => f.tag === 'calt');
+  assert.ok(calt, 'calt feature should be present in GSUB');
+  
+  const dgsp = gsub.features.find(f => f.tag === 'dgsp');
+  assert.ok(dgsp, 'dgsp feature should be present in GSUB');
+});
