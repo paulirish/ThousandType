@@ -42,11 +42,22 @@ chrome.runtime.onMessage.addListener((message, sender, sendResponse) => {
   console.log(`SW BROWSER: Received message, type=${message.type}, url=${message.url || ''}`);
 
   if (message.type === 'PATCH_FONT') {
-    const { url, options, buffer } = message;
+    const { url, options, base64Buffer } = message;
+    let buffer = null;
+    if (base64Buffer) {
+      // Decode Base64 buffer back to ArrayBuffer.
+      // Necessary because chrome.runtime.sendMessage JSON-serializes payloads by default, 
+      // which corrupts raw ArrayBuffers into plain empty objects.
+      buffer = base64ToArrayBuffer(base64Buffer);
+    }
     handlePatchFont(url, options, buffer)
       .then(result => {
         console.log(`SW BROWSER: handlePatchFont success, url=${url || ''}, buffer size=${result.byteLength}`);
-        sendResponse({ success: true, patchedBuffer: result });
+        // Encode ArrayBuffer to Base64 before sending response.
+        // Necessary because sendResponse JSON-serializes return values in MV3, 
+        // which would otherwise corrupt the raw ArrayBuffer.
+        const base64 = arrayBufferToBase64(result);
+        sendResponse({ success: true, base64PatchedBuffer: base64 });
       })
       .catch(error => {
         console.error(`SW BROWSER: Failed to patch font ${url || 'buffer'}:`, error);
@@ -115,4 +126,23 @@ async function handlePatchFont(url, options = {}, buffer = null) {
   }
 
   return patchedBuffer;
+}
+
+function arrayBufferToBase64(buffer) {
+  const bytes = new Uint8Array(buffer);
+  let binary = '';
+  for (let i = 0; i < bytes.length; i += 8192) {
+    binary += String.fromCharCode.apply(null, bytes.subarray(i, i + 8192));
+  }
+  return btoa(binary);
+}
+
+function base64ToArrayBuffer(base64) {
+  const binaryString = atob(base64);
+  const len = binaryString.length;
+  const bytes = new Uint8Array(len);
+  for (let i = 0; i < len; i++) {
+    bytes[i] = binaryString.charCodeAt(i);
+  }
+  return bytes.buffer;
 }

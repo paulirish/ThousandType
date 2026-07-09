@@ -207,6 +207,33 @@
         return { signature, numTables, tables, tableMap };
     }
 
+    function mergeLookupList(origLookupListBytes, newTablesBytes, newTablesOffsets) {
+        const view = new DataView(origLookupListBytes.buffer, origLookupListBytes.byteOffset, origLookupListBytes.byteLength);
+        const origLookupCount = view.getUint16(0);
+        const N = newTablesBytes.length;
+
+        const newLookupCount = origLookupCount + N;
+        const writer = new BinaryWriter();
+        writer.addUShort(newLookupCount);
+
+        const shift = N * 2;
+        for (let i = 0; i < origLookupCount; i++) {
+            const origOffset = view.getUint16(2 + i * 2);
+            writer.addUShort(origOffset + shift);
+        }
+
+        const origHeaderSize = 2 + origLookupCount * 2;
+        const origTablesLength = origLookupListBytes.length - origHeaderSize;
+        const newOffsetsStart = origHeaderSize + shift + origTablesLength;
+        for (let i = 0; i < N; i++) {
+            writer.addUShort(newOffsetsStart + newTablesOffsets[i]);
+        }
+
+        writer.addBytes(origLookupListBytes.subarray(origHeaderSize));
+        newTablesBytes.forEach(bytes => writer.addBytes(bytes));
+        return writer.getData();
+    }
+
     return {
         BinaryWriter,
         writeOffsetList,
@@ -219,6 +246,7 @@
         calcChecksum,
         readTag,
         writeTag,
-        parseSfntDirectory
+        parseSfntDirectory,
+        mergeLookupList
     };
 }));
