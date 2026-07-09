@@ -13,6 +13,11 @@ const originalToPatched = new Map();
 const patchedToOriginal = new Map();
 const originalFontsSet = new Set();
 
+function isIconFont(name) {
+  if (!name || typeof name !== 'string') return false;
+  return /icon|symbol|awesome|glyph|feather|icomoon|octicon/i.test(name);
+}
+
 // Message routing to content script
 const pendingRequests = new Map();
 
@@ -126,6 +131,12 @@ FontFace.prototype.load = function() {
   // Check if we already have a patched version
   if (originalToPatched.has(this)) {
     return originalToPatched.get(this).load().then(() => this);
+  }
+
+  // Skip if it is an icon font
+  if (isIconFont(this.__tt_family)) {
+    console.log(`ThousandType: Skipping icon font: ${this.__tt_family}`);
+    return originalFontFaceLoad.call(this);
   }
 
   if (this.__tt_fontUrl || this.__tt_fontBuffer) {
@@ -289,6 +300,17 @@ async function processCSS(cssText, stylesheetUrl) {
     foundCountTotal++;
     const currentBlockIdx = foundCountTotal;
     const blockContent = match[1];
+
+    // Extract font-family to skip icon fonts early
+    const familyRegex = /font-family\s*:\s*['"]?([^'";]+)['"]?/i;
+    const familyMatch = blockContent.match(familyRegex);
+    const family = familyMatch ? familyMatch[1].trim() : '';
+
+    if (family && isIconFont(family)) {
+      console.log(`ThousandType: Skipping CSS @font-face block #${currentBlockIdx} due to icon font family: ${family}`);
+      continue;
+    }
+
     console.log(`ThousandType: Found @font-face block #${currentBlockIdx}:`, blockContent.trim().substring(0, 100) + '...');
     promises.push((async () => {
       const srcRegex = /(src\s*:\s*)([^;]+)/i;
