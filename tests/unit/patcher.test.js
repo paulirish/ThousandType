@@ -4,6 +4,7 @@ const fs = require('node:fs');
 const path = require('node:path');
 const opentype = require('opentype.js');
 const DigitGrouper = require('../../digitgrouper.js');
+const WriterUtils = require('../../writer-utils.js');
 
 test('WOFF2 Support (Default: Bypasses Recompression)', async () => {
     const woff2Buffer = fs.readFileSync(path.join(__dirname, '../../test_fonts/Roboto-Regular.woff2'));
@@ -198,3 +199,102 @@ test('Rename Suffix option (renameSuffix) renames font family, full name, and Po
     }
     assert.strictEqual(targetNames.postScriptName.en, expectedPostScript, `${platform} postScriptName should be renamed`);
 });
+
+test('Apple AAT tables (morx, feat, mort) are stripped during patching', () => {
+    // 1. Load a standard TTF test font
+    const ttfBuffer = fs.readFileSync(path.join(__dirname, '../../test_fonts/Roboto-Regular.ttf'));
+    let arrayBuffer = ttfBuffer.buffer.slice(ttfBuffer.byteOffset, ttfBuffer.byteOffset + ttfBuffer.byteLength);
+
+    // 2. Inject mock Apple AAT tables (feat, morx, mort)
+    const mockData = new Uint8Array([0, 1, 2, 3]);
+    arrayBuffer = testInjectTable(arrayBuffer, 'feat', mockData);
+    arrayBuffer = testInjectTable(arrayBuffer, 'morx', mockData);
+    arrayBuffer = testInjectTable(arrayBuffer, 'mort', mockData);
+
+    // Verify they are present before patching
+    const beforeTags = getTableTags(arrayBuffer);
+    assert.ok(beforeTags.includes('feat'), 'mock feat table should be present');
+    assert.ok(beforeTags.includes('morx'), 'mock morx table should be present');
+    assert.ok(beforeTags.includes('mort'), 'mock mort table should be present');
+
+    // 3. Patch the font
+    const patchedBuffer = DigitGrouper.patchFont(arrayBuffer);
+
+    // 4. Verify that AAT tables are stripped in the output
+    const afterTags = getTableTags(patchedBuffer);
+    assert.ok(!afterTags.includes('feat'), 'feat table should be stripped');
+    assert.ok(!afterTags.includes('morx'), 'morx table should be stripped');
+    assert.ok(!afterTags.includes('mort'), 'mort table should be stripped');
+
+    // Ensure it's still a valid font that parses
+    const font = opentype.parse(patchedBuffer);
+    assert.ok(font, 'patched font parses successfully');
+});
+
+function getTableTags(arrayBuffer) {
+    const parsed = WriterUtils.parseSfntDirectory(arrayBuffer);
+    return parsed ? parsed.tables.map(t => t.tag) : [];
+}
+
+function testInjectTable(buffer, tag, tableData) {
+    const parsed = WriterUtils.parseSfntDirectory(buffer);
+    if (!parsed) return buffer;
+    const { signature, numTables, tables: entries } = parsed;
+    const checksum = WriterUtils.calcChecksum(tableData);
+
+    const existingIndex = entries.findIndex(e => e.tag === tag);
+    if (existingIndex !== -1) {
+        entries.splice(existingIndex, 1);
+    }
+
+    entries.push({
+        tag: tag,
+        checksum: checksum,
+        offset: 0,
+        length: tableData.length,
+        data: tableData
+    });
+
+    entries.sort((a, b) => a.tag.localeCompare(b.tag));
+
+    const newNumTables = entries.length;
+    let currentOffset = 12 + 16 * newNumTables;
+
+    entries.forEach(e => {
+        const padding = (4 - (e.length % 4)) % 4;
+        e.paddedLength = e.length + padding;
+        e.newOffset = currentOffset;
+        currentOffset += e.paddedLength;
+    });
+
+    const totalSize = currentOffset;
+    const newBuffer = new ArrayBuffer(totalSize);
+    const newView = new DataView(newBuffer);
+    const newBytes = new Uint8Array(newBuffer);
+
+    newView.setUint32(0, signature);
+    newView.setUint16(4, newNumTables);
+    const entrySelector = Math.floor(Math.log2(newNumTables));
+    const searchRange = Math.pow(2, entrySelector) * 16;
+    const rangeShift = newNumTables * 16 - searchRange;
+    newView.setUint16(6, searchRange);
+    newView.setUint16(8, entrySelector);
+    newView.setUint16(10, rangeShift);
+
+    entries.forEach((e, i) => {
+        const dirOffset = 12 + i * 16;
+        WriterUtils.writeTag(newView, dirOffset, e.tag);
+        newView.setUint32(dirOffset + 4, e.checksum);
+        newView.setUint32(dirOffset + 8, e.newOffset);
+        newView.setUint32(dirOffset + 12, e.length);
+
+        if (e.data) {
+            newBytes.set(e.data, e.newOffset);
+        } else {
+            const originalData = new Uint8Array(buffer, e.offset, e.length);
+            newBytes.set(originalData, e.newOffset);
+        }
+    });
+
+    return newBuffer;
+}
