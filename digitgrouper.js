@@ -626,7 +626,7 @@
         registerFeaturesAndLookups(scripts, features, featureLookupsMap);
 
         try {
-            return writeGSUBTable(scripts, features, lookups);
+            return writeGSUBTable(scripts, features, lookups, options.origLookupListBytes);
         } catch (e) {
             console.warn("Failed to merge existing GSUB. Overwriting with minimal GSUB.", e);
 
@@ -1376,6 +1376,22 @@
         const { tableData: gsubBuffer, lookupBlobs: originalGSUBLookupBlobs } = getLookupBlobsForTable(arrayBuffer, 'GSUB');
         const { tableData: gposBytes, lookupBlobs: originalGPOSLookupBlobs } = getLookupBlobsForTable(arrayBuffer, 'GPOS');
 
+        let origLookupListBytes = null;
+        if (gsubBuffer) {
+            const view = new DataView(gsubBuffer.buffer, gsubBuffer.byteOffset, gsubBuffer.byteLength);
+            const lookupListOffset = view.getUint16(8);
+            origLookupListBytes = gsubBuffer.subarray(lookupListOffset);
+        }
+        options.origLookupListBytes = origLookupListBytes;
+
+        let origLookupListBytesGPOS = null;
+        if (gposBytes) {
+            const view = new DataView(gposBytes.buffer, gposBytes.byteOffset, gposBytes.byteLength);
+            const lookupListOffset = view.getUint16(8);
+            origLookupListBytesGPOS = gposBytes.subarray(lookupListOffset);
+        }
+        options.origLookupListBytesGPOS = origLookupListBytesGPOS;
+
         const glyphMap = buildGlyphMap(font);
         const { visualGapSize, gapSize } = calculateGroupingMetrics(font);
 
@@ -1497,6 +1513,7 @@
         if (tableBuffer) {
             try {
                 const view = new DataView(tableBuffer.buffer, tableBuffer.byteOffset, tableBuffer.byteLength);
+                const version = view.getUint32(0);
                 const scriptListOffset = view.getUint16(4);
                 const featureListOffset = view.getUint16(6);
                 const lookupListOffset = view.getUint16(8);
@@ -1509,22 +1526,17 @@
                         offset: lookupListStart + view.getUint16(lookupListStart + 2 + i * 2)
                     });
                 }
-                const version = view.getUint32(0);
                 const otherOffsets = [scriptListOffset, featureListOffset, tableBuffer.byteLength];
                 if (version === 0x00010001) {
                     otherOffsets.push(view.getUint32(10));
                 }
 
-                const sorted = offsetInfo.slice().sort((a, b) => a.offset - b.offset);
-                for (let i = 0; i < sorted.length; i++) {
-                    let end = tableBuffer.byteLength;
-                    if (i < sorted.length - 1) {
-                        end = sorted[i + 1].offset;
-                    } else {
-                        const following = otherOffsets.filter(o => o > sorted[i].offset).sort((a, b) => a - b);
-                        if (following.length > 0) end = following[0];
-                    }
-                    originalLookupBlobs[sorted[i].index] = tableBuffer.subarray(sorted[i].offset, end);
+                const allOffsets = offsetInfo.map(info => info.offset).concat(otherOffsets);
+                for (let i = 0; i < lookupCount; i++) {
+                    const currentOffset = offsetInfo[i].offset;
+                    const following = allOffsets.filter(o => o > currentOffset).sort((a, b) => a - b);
+                    const end = following.length > 0 ? following[0] : tableBuffer.byteLength;
+                    originalLookupBlobs[i] = tableBuffer.subarray(currentOffset, end);
                 }
             } catch (e) {
                 console.warn("Failed to parse table for opaque lookup preservation", e);
@@ -1874,13 +1886,37 @@
         writeLookahead();
     }
 
-    function writeGSUBTable(scripts, features, lookups) {
+    function writeGSUBTable(scripts, features, lookups, origLookupListBytes) {
         const writer = new WriterUtils.BinaryWriter();
         writer.addULong(0x00010000); // Version 1.0
 
         const writeScripts = WriterUtils.writeSingleOffset(writer, 0, (w) => WriterUtils.writeScriptList(w, scripts));
         const writeFeatures = WriterUtils.writeSingleOffset(writer, 0, (w) => WriterUtils.writeFeatureList(w, features));
-        const writeLookups = WriterUtils.writeSingleOffset(writer, 0, (w) => WriterUtils.writeLookupList(w, lookups, writeGSUBLookupTable));
+        
+        let writeLookups;
+        if (origLookupListBytes) {
+            const firstNewLookupIdx = lookups.findIndex(l => !l.rawBytes);
+            const newLookups = firstNewLookupIdx === -1 ? [] : lookups.slice(firstNewLookupIdx);
+            
+            const newTablesBytes = [];
+            const newTablesOffsets = [];
+            let currentOffset = 0;
+            newLookups.forEach(lookup => {
+                const w = new WriterUtils.BinaryWriter();
+                writeGSUBLookupTable(w, lookup);
+                const bytes = w.getData();
+                newTablesBytes.push(bytes);
+                newTablesOffsets.push(currentOffset);
+                currentOffset += bytes.length;
+            });
+            
+            const mergedLookupListBytes = WriterUtils.mergeLookupList(origLookupListBytes, newTablesBytes, newTablesOffsets);
+            writeLookups = WriterUtils.writeSingleOffset(writer, 0, (w) => {
+                w.addBytes(mergedLookupListBytes);
+            });
+        } else {
+            writeLookups = WriterUtils.writeSingleOffset(writer, 0, (w) => WriterUtils.writeLookupList(w, lookups, writeGSUBLookupTable));
+        }
 
         writeScripts();
         writeFeatures();
