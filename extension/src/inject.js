@@ -8,27 +8,6 @@ const originalHas = FontFaceSetProto.has;
 const originalDelete = FontFaceSetProto.delete;
 const originalClear = FontFaceSetProto.clear;
 
-// Helper functions for base64 conversion
-function arrayBufferToBase64(buffer) {
-  let binary = '';
-  const bytes = new Uint8Array(buffer);
-  const len = bytes.byteLength;
-  for (let i = 0; i < len; i++) {
-    binary += String.fromCharCode(bytes[i]);
-  }
-  return btoa(binary);
-}
-
-function base64ToArrayBuffer(base64) {
-  const binaryString = atob(base64);
-  const len = binaryString.length;
-  const bytes = new Uint8Array(len);
-  for (let i = 0; i < len; i++) {
-    bytes[i] = binaryString.charCodeAt(i);
-  }
-  return bytes.buffer;
-}
-
 // Maps to keep track of original and patched FontFace objects
 const originalToPatched = new Map();
 const patchedToOriginal = new Map();
@@ -42,12 +21,18 @@ function requestPatch(payload) {
   console.log(`ThousandType: requestPatch called, id=${id}, url=${payload.url || ''}`);
   return new Promise((resolve, reject) => {
     pendingRequests.set(id, { resolve, reject });
+
+    const transferables = [];
+    if (payload.buffer instanceof ArrayBuffer) {
+      transferables.push(payload.buffer);
+    }
+
     window.postMessage({
       source: 'ThousandType-Inject',
       id,
       type: 'PATCH_FONT',
       ...payload
-    }, '*');
+    }, '*', transferables);
   });
 }
 
@@ -76,9 +61,8 @@ window.addEventListener('message', (event) => {
     pendingRequests.delete(id);
     if (success) {
       if (patchedBuffer !== undefined) {
-        console.log(`ThousandType: Patch response success, id=${id}, buffer size=${patchedBuffer.length}`);
-        // Decode base64 to ArrayBuffer
-        pending.resolve(base64ToArrayBuffer(patchedBuffer));
+        console.log(`ThousandType: Patch response success, id=${id}, buffer size=${patchedBuffer.byteLength}`);
+        pending.resolve(patchedBuffer);
       } else if (cssText !== undefined) {
         console.log(`ThousandType: CSS response success, id=${id}, content length=${cssText.length}`);
         pending.resolve(cssText);
@@ -151,9 +135,8 @@ FontFace.prototype.load = function() {
         if (this.__tt_fontUrl) {
           patchedBuffer = await requestPatch({ url: this.__tt_fontUrl });
         } else {
-          // Send buffer as base64 string
-          const base64Buffer = arrayBufferToBase64(this.__tt_fontBuffer);
-          patchedBuffer = await requestPatch({ buffer: base64Buffer });
+          // Send buffer directly
+          patchedBuffer = await requestPatch({ buffer: this.__tt_fontBuffer.slice(0) });
         }
 
         const blob = new Blob([patchedBuffer], { type: 'font/woff2' });
@@ -300,12 +283,13 @@ async function processCSS(cssText, stylesheetUrl) {
   const fontFaceRegex = /@font-face\s*\{([^}]+)\}/gi;
   let match;
   const promises = [];
-  let foundCount = 0;
+  let foundCountTotal = 0;
 
   while ((match = fontFaceRegex.exec(cssText)) !== null) {
-    foundCount++;
+    foundCountTotal++;
+    const currentBlockIdx = foundCountTotal;
     const blockContent = match[1];
-    console.log(`ThousandType: Found @font-face block #${foundCount}:`, blockContent.trim().substring(0, 100) + '...');
+    console.log(`ThousandType: Found @font-face block #${currentBlockIdx}:`, blockContent.trim().substring(0, 100) + '...');
     promises.push((async () => {
       const srcRegex = /(src\s*:\s*)([^;]+)/i;
       const srcMatch = blockContent.match(srcRegex);
@@ -313,13 +297,13 @@ async function processCSS(cssText, stylesheetUrl) {
         const prefix = srcMatch[1];
         const srcVal = srcMatch[2];
         try {
-          console.log(`ThousandType: Patching src string for block #${foundCount}:`, srcVal);
+          console.log(`ThousandType: Patching src string for block #${currentBlockIdx}:`, srcVal);
           const patchedSrcVal = await patchSrcString(srcVal, stylesheetUrl);
-          console.log(`ThousandType: Patched src string for block #${foundCount} to:`, patchedSrcVal.substring(0, 100) + '...');
+          console.log(`ThousandType: Patched src string for block #${currentBlockIdx} to:`, patchedSrcVal.substring(0, 100) + '...');
           const newBlockContent = blockContent.replace(srcRegex, `$1${patchedSrcVal}`);
           return `@font-face {${newBlockContent}}`;
         } catch (err) {
-          console.warn(`ThousandType: processCSS error patching block #${foundCount}:`, err);
+          console.warn(`ThousandType: processCSS error patching block #${currentBlockIdx}:`, err);
           return null;
         }
       }
@@ -327,7 +311,7 @@ async function processCSS(cssText, stylesheetUrl) {
     })());
   }
 
-  console.log(`ThousandType: Total @font-face blocks found: ${foundCount}`);
+  console.log(`ThousandType: Total @font-face blocks found: ${foundCountTotal}`);
   const results = await Promise.all(promises);
   return results.filter(Boolean).join('\n');
 }
@@ -373,6 +357,10 @@ async function processStylesheet(sheet) {
     }
 
     if (cssText) {
+      // Fast-path: Skip if no @font-face is present
+      if (!cssText.toLowerCase().includes('@font-face')) {
+        return;
+      }
       console.log('ThousandType: CSS content extracted, length:', cssText.length);
       const overrides = await processCSS(cssText, href || document.baseURI);
       if (overrides) {
