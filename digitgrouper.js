@@ -34,6 +34,26 @@
     const TABLE_DIRECTORY_HEADER_SIZE = 12;
     const TABLE_RECORD_SIZE = 16;
 
+    function isIconFont(name) {
+        if (!name || typeof name !== 'string') return false;
+        return /icon|symbol|awesome|glyph|feather|icomoon|octicon/i.test(name);
+    }
+
+    function getFontName(names, property) {
+        if (!names) return '';
+        const platforms = ['windows', 'macintosh', 'unicode'];
+        for (const platform of platforms) {
+            if (names[platform] && names[platform][property]) {
+                const val = names[platform][property];
+                if (typeof val === 'string') return val;
+                if (val.en) return val.en;
+                const values = Object.values(val);
+                if (values.length > 0) return values[0];
+            }
+        }
+        return '';
+    }
+
     function getZeroGlyphWidth(font) {
         try {
             const zeroGlyph = font.charToGlyph('0');
@@ -1375,6 +1395,15 @@
         performance.mark('patchFont:parse:end');
         measureAndLog('patchFont:parse', 'patchFont:parse:start', 'patchFont:parse:end');
 
+        // Check if it is an icon font
+        const familyName = getFontName(font.names, 'fontFamily');
+        const postScriptName = getFontName(font.names, 'postScriptName');
+        const fullName = getFontName(font.names, 'fullName');
+        if (isIconFont(familyName) || isIconFont(postScriptName) || isIconFont(fullName)) {
+            console.log(`ThousandType: Skipping patching for icon font: ${familyName || postScriptName}`);
+            return arrayBuffer;
+        }
+
         const { tableData: gsubBuffer, lookupBlobs: originalGSUBLookupBlobs } = getLookupBlobsForTable(arrayBuffer, 'GSUB');
         const { tableData: gposBytes, lookupBlobs: originalGPOSLookupBlobs } = getLookupBlobsForTable(arrayBuffer, 'GPOS');
 
@@ -1586,6 +1615,10 @@
         const patchedBuffer = patchFont(workingBuffer, options);
         performance.mark('patchFontAsync:innerPatch:end');
         measureAndLog('patchFontAsync:innerPatch', 'patchFontAsync:innerPatch:start', 'patchFontAsync:innerPatch:end');
+
+        if (patchedBuffer === workingBuffer) {
+            return arrayBuffer;
+        }
 
         if (isWoff2 && options.recompress === true) {
             performance.mark('patchFontAsync:compress:start');
