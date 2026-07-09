@@ -1118,11 +1118,13 @@
     }
 
     function assembleTTF(arrayBuffer, originalTables, getFinalTableData) {
+        // Strip Apple AAT layout tables (feat, morx, mort) to force macOS CoreText to use OpenType GSUB/GPOS.
+        const filteredOriginalTables = originalTables.filter(t => t.tag !== 'feat' && t.tag !== 'morx' && t.tag !== 'mort');
         const tags = [];
         let hasGsub = false;
         let hasGpos = false;
-        for (let i = 0; i < originalTables.length; i++) {
-            const tag = originalTables[i].tag;
+        for (let i = 0; i < filteredOriginalTables.length; i++) {
+            const tag = filteredOriginalTables[i].tag;
             tags.push(tag);
             if (tag === 'GSUB') {
                 hasGsub = true;
