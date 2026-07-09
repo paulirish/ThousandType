@@ -1404,6 +1404,19 @@
             return arrayBuffer;
         }
 
+        // Check if the font contains any digit glyphs
+        let hasDigits = false;
+        for (let idx = 0; idx <= 9; idx++) {
+            if (font.charToGlyphIndex(String(idx)) !== 0) {
+                hasDigits = true;
+                break;
+            }
+        }
+        if (!hasDigits) {
+            console.log("ThousandType: Skipping font patching because it contains no digit glyphs.");
+            return arrayBuffer;
+        }
+
         const { tableData: gsubBuffer, lookupBlobs: originalGSUBLookupBlobs } = getLookupBlobsForTable(arrayBuffer, 'GSUB');
         const { tableData: gposBytes, lookupBlobs: originalGPOSLookupBlobs } = getLookupBlobsForTable(arrayBuffer, 'GPOS');
 
