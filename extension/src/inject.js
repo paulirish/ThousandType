@@ -135,7 +135,7 @@ FontFace.prototype.load = function() {
 
   // Skip if it is an icon font
   if (isIconFont(this.__tt_family)) {
-    console.log(`ThousandType: Skipping icon font: ${this.__tt_family}`);
+    // console.log(`ThousandType: Skipping icon font: ${this.__tt_family}`);
     return originalFontFaceLoad.call(this);
   }
 
@@ -307,11 +307,11 @@ async function processCSS(cssText, stylesheetUrl) {
     const family = familyMatch ? familyMatch[1].trim() : '';
 
     if (family && isIconFont(family)) {
-      console.log(`ThousandType: Skipping CSS @font-face block #${currentBlockIdx} due to icon font family: ${family}`);
+      // console.log(`ThousandType: Skipping CSS @font-face block #${currentBlockIdx} due to icon font family: ${family}`);
       continue;
     }
 
-    console.log(`ThousandType: Found @font-face block #${currentBlockIdx}:`, blockContent.trim().substring(0, 100) + '...');
+    // console.log(`ThousandType: Found @font-face block #${currentBlockIdx}:`, blockContent.trim().substring(0, 100) + '...');
     promises.push((async () => {
       const srcRegex = /(src\s*:\s*)([^;]+)/i;
       const srcMatch = blockContent.match(srcRegex);
@@ -319,9 +319,9 @@ async function processCSS(cssText, stylesheetUrl) {
         const prefix = srcMatch[1];
         const srcVal = srcMatch[2];
         try {
-          console.log(`ThousandType: Patching src string for block #${currentBlockIdx}:`, srcVal);
+          // console.log(`ThousandType: Patching src string for block #${currentBlockIdx}:`, srcVal);
           const patchedSrcVal = await patchSrcString(srcVal, stylesheetUrl);
-          console.log(`ThousandType: Patched src string for block #${currentBlockIdx} to:`, patchedSrcVal.substring(0, 100) + '...');
+          // console.log(`ThousandType: Patched src string for block #${currentBlockIdx} to:`, patchedSrcVal.substring(0, 100) + '...');
           const newBlockContent = blockContent.replace(srcRegex, `$1${patchedSrcVal}`);
           return `@font-face {${newBlockContent}}`;
         } catch (err) {
@@ -333,7 +333,7 @@ async function processCSS(cssText, stylesheetUrl) {
     })());
   }
 
-  console.log(`ThousandType: Total @font-face blocks found: ${foundCountTotal}`);
+  // console.log(`ThousandType: Total @font-face blocks found: ${foundCountTotal}`);
   const results = await Promise.all(promises);
   return results.filter(Boolean).join('\n');
 }
@@ -352,7 +352,7 @@ async function processStylesheet(sheet) {
   const href = sheet.href;
   const ownerNode = sheet.ownerNode;
 
-  console.log('ThousandType: processStylesheet checking:', href || (ownerNode ? `inline style#${ownerNode.id || ''}` : 'unknown'));
+  // console.log('ThousandType: processStylesheet checking:', href || (ownerNode ? `inline style#${ownerNode.id || ''}` : 'unknown'));
 
   if (ownerNode && ownerNode.id === 'thousandtype-overrides') {
     return;
