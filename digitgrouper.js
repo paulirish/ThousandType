@@ -1138,9 +1138,69 @@
         }
     }
 
+    function rebuildGvarTable(gvarData, numNewGlyphs) {
+        if (!gvarData) return null;
+        const view = new DataView(gvarData.buffer, gvarData.byteOffset, gvarData.byteLength);
+        const glyphCount = view.getUint16(12);
+        const flags = view.getUint16(14);
+        const sharedTuplesOffset = view.getUint32(8);
+        const glyphVariationDataArrayOffset = view.getUint32(16);
+
+        const isLongOffsets = (flags & 0x0001) !== 0;
+        const offsetSize = isLongOffsets ? 4 : 2;
+
+        const offsets = [];
+        const offsetArrayStart = 20;
+        for (let i = 0; i <= glyphCount; i++) {
+            if (isLongOffsets) {
+                offsets.push(view.getUint32(offsetArrayStart + i * 4));
+            } else {
+                offsets.push(view.getUint16(offsetArrayStart + i * 2));
+            }
+        }
+
+        const lastOffset = offsets[offsets.length - 1];
+        for (let i = 0; i < numNewGlyphs; i++) {
+            offsets.push(lastOffset);
+        }
+
+        const newGlyphCount = glyphCount + numNewGlyphs;
+        const addedBytes = numNewGlyphs * offsetSize;
+        const newSharedTuplesOffset = sharedTuplesOffset > 0 ? (sharedTuplesOffset + addedBytes) : 0;
+        const newGlyphVariationDataArrayOffset = glyphVariationDataArrayOffset + addedBytes;
+
+        const newGvarData = new Uint8Array(gvarData.length + addedBytes);
+        const newView = new DataView(newGvarData.buffer, newGvarData.byteOffset, newGvarData.length);
+
+        newGvarData.set(gvarData.subarray(0, 20), 0);
+
+        if (sharedTuplesOffset > 0) {
+            newView.setUint32(8, newSharedTuplesOffset);
+        }
+        newView.setUint16(12, newGlyphCount);
+        newView.setUint32(16, newGlyphVariationDataArrayOffset);
+
+        let writePos = 20;
+        offsets.forEach(offset => {
+            if (isLongOffsets) {
+                newView.setUint32(writePos, offset);
+                writePos += 4;
+            } else {
+                newView.setUint16(writePos, offset);
+                writePos += 2;
+            }
+        });
+
+        const restStart = 20 + (glyphCount + 1) * offsetSize;
+        newGvarData.set(gvarData.subarray(restStart, gvarData.length), writePos);
+
+        return newGvarData;
+    }
+
     function assembleTTF(arrayBuffer, originalTables, getFinalTableData) {
-        // Strip Apple AAT layout tables (feat, morx, mort) to force macOS CoreText to use OpenType GSUB/GPOS.
-        const filteredOriginalTables = originalTables.filter(t => t.tag !== 'feat' && t.tag !== 'morx' && t.tag !== 'mort');
+        // Strip Apple AAT layout tables and Variable Font metrics tables to prevent out-of-bounds metrics crashes.
+        const stripTags = ['feat', 'morx', 'mort', 'HVAR', 'MVAR', 'VVAR'];
+        const filteredOriginalTables = originalTables.filter(t => !stripTags.includes(t.tag));
         const tags = [];
         let hasGsub = false;
         let hasGpos = false;
@@ -1287,6 +1347,9 @@
         newHeadView.setUint32(8, 0); // Clear checkSumAdjustment
 
         // 5. Assemble
+        const gvarData = getTable('gvar');
+        const newGvarData = gvarData ? rebuildGvarTable(gvarData, 4 + numShiftGlyphs) : null;
+
         const getFinalTableData = (tag) => {
             switch (tag) {
                 case 'hhea': return newHheaData;
@@ -1298,6 +1361,7 @@
                 case 'GSUB': return gsubData;
                 case 'GPOS': return gposData || getTable('GPOS');
                 case 'head': return newHeadData;
+                case 'gvar': return newGvarData;
                 case 'name':
                     if (options.newNameTableData) {
                         return options.newNameTableData;
