@@ -672,6 +672,11 @@
                     if (idx === l2UnderIndex) return 3;
                     if (idx === l3Index) return 4;
                     if (idx === l3IgnoreIndex) return 5;
+                    // Technical Rationale: Terminal pinch lookups reside at indices greater than l3IgnoreIndex.
+                    // We map them dynamically starting at index 6.
+                    if (idx > l3IgnoreIndex) {
+                        return 6 + (idx - (l3IgnoreIndex + 1));
+                    }
                 });
                 cleanFeatures.push({
                     tag: tag,
@@ -688,7 +693,16 @@
                 }
             }];
 
-            const cleanLookups = [lookup1, lookup_date_avoid, lookup2, lookup2_underscore, lookup3, lookup3_ignore];
+            const cleanLookups = [
+                lookup1,
+                lookup_date_avoid,
+                lookup2,
+                lookup2_underscore,
+                lookup3,
+                lookup3_ignore,
+                // Technical Rationale: Append all terminal pinch lookups dynamically to the fallback table.
+                ...lookups.slice(l3IgnoreIndex + 1)
+            ];
             return writeGSUBTable(cleanScripts, cleanFeatures, cleanLookups);
         }
     }
