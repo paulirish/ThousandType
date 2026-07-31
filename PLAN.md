@@ -87,3 +87,4 @@ This document tracks planned improvements, roadmap phases, and known bugs.
   - Implement GSUB rules to detect and avoid grouping 4-digit numbers in the 1000-2999 range when they appear in isolation.
 - [x] **Fix Roboto / default feature caching collision**:
   - Force `calt` and `dgsp` features globally in the injected overrides stylesheet to bypass browser font shaper caching issues.
+  - Standardize renaming of internal font family (`<Family> TT`) and PostScript name (`<Family>-TT-<Style>`) to resolve layout engine font matching conflicts.
