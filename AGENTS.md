@@ -1,5 +1,3 @@
-# Guidelines for AI Agents
-
 This project enforces strict development practices to maintain code quality and prevent regressions. All AI agents working on this codebase must follow these rules without exception:
 
 ## Test-Driven Development (Red-Green TDD)
@@ -14,3 +12,6 @@ This project enforces strict development practices to maintain code quality and 
   * When starting a new task or bug fix, ensure it is documented under the active phase.
   * When a task is completed, check it off (`- [x]`).
   * If new bugs are discovered, document them as new open tasks in the plan.
+
+
+FYI OpenType Specs are available in spec_docs/
