@@ -122,6 +122,11 @@
     }
 
     function ensureCffGlyphNames(font) {
+        // Technical Rationale: If the font lacks a post table, font.glyphNames is undefined.
+        // We initialize it to { names: [] } to avoid throwing TypeErrors.
+        if (!font.glyphNames) {
+            font.glyphNames = { names: [] };
+        }
         if ((!font.glyphNames.names || font.glyphNames.names.length === 0) && font.cffEncoding) {
             font.glyphNames.names = font.cffEncoding.charset.slice();
         }
