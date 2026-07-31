@@ -1082,10 +1082,21 @@
     }
 
     function rebuildPostTable(postData, numShiftGlyphs, options, glyphMap, shiftsList, digits) {
+        // Technical Rationale: Ensure the table is at least long enough for the header
+        // to prevent out-of-bounds reads during version parsing.
+        if (postData.length < 32) {
+            return null;
+        }
         const postView = new DataView(postData.buffer, postData.byteOffset, postData.byteLength);
         const postVersion = postView.getUint32(0);
         if (postVersion === 0x00020000) {
             const numberOfGlyphs = postView.getUint16(32);
+            // Technical Rationale: Truncated/corrupted tables can report a numberOfGlyphs that exceeds
+            // the remaining physical table size. This check guards against out-of-bounds writes
+            // when copying/building the glyph name index array.
+            if (34 + numberOfGlyphs * 2 > postData.length) {
+                return null;
+            }
             let postOffset = 34 + numberOfGlyphs * 2;
             let customNamesCount = 0;
             while (postOffset < postData.length) {
@@ -1345,6 +1356,9 @@
 
         // 4. Rebuild post & head
         const newPostData = rebuildPostTable(postData, numShiftGlyphs, options, glyphMap, shiftsList, digits);
+        // Technical Rationale: If the post table is corrupted/truncated, rebuildPostTable returns null.
+        // We must fall back to the serial compiler by returning null from patchTTFBinary.
+        if (!newPostData) return null;
 
         const newHeadData = new Uint8Array(headData);
         const newHeadView = new DataView(newHeadData.buffer, newHeadData.byteOffset, newHeadData.byteLength);
