@@ -1675,10 +1675,14 @@
 
         if (isWoff2) {
             if (!wawoff2) {
-                try {
-                    wawoff2 = await import('wawoff2');
-                } catch (e) {
-                    throw new Error("wawoff2 is required to patch WOFF2 fonts");
+                if (typeof window !== 'undefined' && window.wawoff2) {
+                    wawoff2 = window.wawoff2;
+                } else {
+                    try {
+                        wawoff2 = await import('wawoff2');
+                    } catch (e) {
+                        throw new Error("wawoff2 is required to patch WOFF2 fonts");
+                    }
                 }
             }
             performance.mark('patchFontAsync:decompress:start');
