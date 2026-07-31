@@ -276,7 +276,9 @@
             // preserve GLYPH_CAPTURE (noop) so that standard grouping rules can apply to them.
             
             // 0. Boundary Guard: 9+ digits with extra digit before YYYYMMDD (e.g. dYYYYMMDD)
-            makeAvoidRuleLTR([D_any, D_Y1, C, D_any, C, D_any, C, D_any, C, D_M1, C, D_any, C, D_D1, C, D_any], [], GLYPH_CAPTURE),
+            // Technical Rationale: Lookup 1 replaces every digit with [digit, GLYPH_CAPTURE]. Boundary guard must expect
+            // GLYPH_CAPTURE (C) in between the extra prefix digit (D_any) and the first year digit (D_Y1).
+            makeAvoidRuleLTR([D_any, C, D_Y1, C, D_any, C, D_any, C, D_any, C, D_M1, C, D_any, C, D_D1, C, D_any], [], GLYPH_CAPTURE),
             
             // 1. Boundary Guard: 9+ digits with extra digit after YYYYMMDD (e.g. YYYYMMDDd)
             makeAvoidRuleLTR([D_Y1, C, D_any, C, D_any, C, D_any, C, D_M1, C, D_any, C, D_D1, C, D_any], [D_any], GLYPH_CAPTURE),
@@ -323,7 +325,9 @@
             // and not parts of larger numbers (e.g., 12026).
 
             // 10. Boundary Guard: 5+ digits with extra digit before dddd (e.g. ddddd)
-            makeAvoidRuleLTR([D_any, D_any, C, D_any, C, D_any, C, D_any], [], GLYPH_CAPTURE),
+            // Technical Rationale: Lookup 1 replaces every digit with [digit, GLYPH_CAPTURE]. Boundary guard must expect
+            // GLYPH_CAPTURE (C) in between the first two adjacent digits (D_any and D_any).
+            makeAvoidRuleLTR([D_any, C, D_any, C, D_any, C, D_any, C, D_any], [], GLYPH_CAPTURE),
 
             // 11. Boundary Guard: 5+ digits with extra digit after dddd (e.g. ddddd)
             makeAvoidRuleLTR([D_any, C, D_any, C, D_any, C, D_any], [D_any], GLYPH_CAPTURE),
