@@ -1675,8 +1675,8 @@
 
         if (isWoff2) {
             if (!wawoff2) {
-                if (typeof window !== 'undefined' && window.wawoff2) {
-                    wawoff2 = window.wawoff2;
+                if (typeof globalThis !== 'undefined' && globalThis.wawoff2) {
+                    wawoff2 = globalThis.wawoff2;
                 } else {
                     try {
                         wawoff2 = await import('wawoff2');

@@ -177,7 +177,7 @@
     const runtimeInit = new Promise(resolve => {
       Module.onRuntimeInitialized = resolve;
     });
-    window.wawoff2 = {
+    globalThis.wawoff2 = {
       decompress: async function(buffer) {
         await runtimeInit;
         const uint8 = new Uint8Array(buffer);
