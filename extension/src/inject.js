@@ -344,6 +344,8 @@ function injectOverrides(cssRules) {
     overridesStyleTag = document.createElement('style');
     overridesStyleTag.id = 'thousandtype-overrides';
     (document.head || document.documentElement).appendChild(overridesStyleTag);
+    // Force browser to enable 'calt' and 'dgsp' for patched fonts, bypassing the shaper cache collision
+    overridesStyleTag.appendChild(document.createTextNode('*, pre, code, tt { font-feature-settings: "calt" 1, "dgsp" 1; }\n'));
   }
   overridesStyleTag.appendChild(document.createTextNode('\n' + cssRules));
 }
