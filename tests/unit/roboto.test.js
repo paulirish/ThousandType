@@ -4,6 +4,7 @@ const assert = require('node:assert');
 const test = require('node:test');
 const opentype = require('opentype.js');
 const DigitGrouper = require('../../digitgrouper.js');
+const WriterUtils = require('../../writer-utils.js');
 
 function getSfntTableTags(buffer) {
   const view = new DataView(buffer);
@@ -78,8 +79,23 @@ test('Roboto-subset.woff2 patching preserves shared lookup tables and parses suc
   // Verify that opentype.js can parse the patched font successfully
   // without throwing any Coverage format / offset parsing errors!
   const patchedFont = opentype.parse(patchedArrayBuffer);
-  
   assert.ok(patchedFont, 'Patched font should parse successfully');
+  
+  // Verify variable font tables directly from the compiled binary
+  const parsed = WriterUtils.parseSfntDirectory(patchedArrayBuffer);
+  assert.ok(parsed, 'Should parse SFNT directory successfully');
+  
+  const gvarEntry = parsed.tableMap['gvar'];
+  assert.ok(gvarEntry, 'gvar table should be preserved');
+  
+  const gvarView = new DataView(patchedArrayBuffer, gvarEntry.offset, gvarEntry.length);
+  const gvarGlyphCount = gvarView.getUint16(12);
+  assert.strictEqual(gvarGlyphCount, patchedFont.glyphs.length, 'gvar glyphCount should match total glyphs count');
+  
+  assert.ok(!parsed.tableMap['HVAR'], 'HVAR table should be stripped');
+  assert.ok(!parsed.tableMap['MVAR'], 'MVAR table should be stripped');
+  assert.ok(!parsed.tableMap['VVAR'], 'VVAR table should be stripped');
+
   assert.ok(patchedFont.tables.gsub, 'Patched font should contain GSUB table');
   
   const gsub = patchedFont.tables.gsub;
