@@ -85,3 +85,5 @@ This document tracks planned improvements, roadmap phases, and known bugs.
 ## Phase 5: Refinements & Bug Fixes
 - [x] **Avoid grouping 4-digit years**:
   - Implement GSUB rules to detect and avoid grouping 4-digit numbers in the 1000-2999 range when they appear in isolation.
+- [x] **Fix Roboto / default feature caching collision**:
+  - Force `calt` and `dgsp` features globally in the injected overrides stylesheet to bypass browser font shaper caching issues.
