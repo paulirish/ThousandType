@@ -108,7 +108,10 @@
                 for (const lang in names[platform].fullName) {
                     const origFullName = names[platform].fullName[lang].trim();
                     const origFamily = names[platform].fontFamily ? names[platform].fontFamily[lang] : '';
-                    if (origFamily) {
+                    // Technical Rationale: Avoid negative substring index underflow if origFamily is shorter than the suffix plus space.
+                    // If underflow occurs, substring(0, negative) defaults to 0 and returns an empty string, causing startsWith("") to
+                    // match everything and prepend the suffix incorrectly, corrupting the metadata.
+                    if (origFamily && origFamily.length > suffix.length + 1) {
                         const familyWithoutSuffix = origFamily.substring(0, origFamily.length - (suffix.length + 1));
                         if (origFullName.startsWith(familyWithoutSuffix)) {
                             names[platform].fullName[lang] = origFullName.replace(familyWithoutSuffix, origFamily);
