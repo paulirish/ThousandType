@@ -444,12 +444,9 @@
                 lookahead: [getMappedDigits('lf_1_1'), sepNames],
                 substitutions: getShiftSubstitutions('lf_3_4')
             },
-            {
-                backtrack: [digitGlyphs],
-                coverage: digitGlyphs,
-                lookahead: [getMappedDigits('lf_1_1'), sepNames],
-                substitutions: getShiftSubstitutions('lf_1_2')
-            },
+            // Technical Rationale: Subtable 2 (backtrack: [digitGlyphs]) is completely redundant because
+            // subtable 3 has no backtrack constraint, matches the same coverage and lookahead, and performs
+            // the exact same substitutions. Therefore, subtable 3 matches everything subtable 2 matches.
             {
                 backtrack: [],
                 coverage: digitGlyphs,
