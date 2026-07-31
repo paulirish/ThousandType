@@ -88,15 +88,16 @@
 
             // 3. Update postScriptName (must not contain spaces)
             if (names[platform].postScriptName) {
+                const psSuffix = '-' + suffix.trim().replace(/[-\s]+/g, '');
                 for (const lang in names[platform].postScriptName) {
                     const orig = names[platform].postScriptName[lang].trim();
                     let renamed;
                     if (orig.includes('-')) {
                         const parts = orig.split('-');
-                        parts[0] = parts[0] + suffix;
+                        parts[0] = parts[0] + psSuffix;
                         renamed = parts.join('-');
                     } else {
-                        renamed = orig + suffix;
+                        renamed = orig + psSuffix;
                     }
                     names[platform].postScriptName[lang] = renamed;
                 }

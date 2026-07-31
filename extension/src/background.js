@@ -91,6 +91,12 @@ chrome.runtime.onMessage.addListener((message, sender, sendResponse) => {
 });
 
 async function handlePatchFont(url, options = {}, buffer = null) {
+  // Support optional delay parameter in URL for E2E cache-collision testing
+  if (url && url.includes('delay=')) {
+    const delay = parseInt(url.split('delay=')[1], 10) || 0;
+    await new Promise(resolve => setTimeout(resolve, delay));
+  }
+
   // 1. Check cache first if url is provided
   if (url) {
     const cached = await getCachedFont(url);
@@ -118,7 +124,8 @@ async function handlePatchFont(url, options = {}, buffer = null) {
   }
 
   // 3. Patch the font buffer
-  const patchedBuffer = await DigitGrouper.patchFontAsync(originalBuffer.slice(0), options);
+  const patchOptions = Object.assign({ renameSuffix: 'TT' }, options);
+  const patchedBuffer = await DigitGrouper.patchFontAsync(originalBuffer.slice(0), patchOptions);
 
   // 4. Cache the result if url is provided
   if (url) {

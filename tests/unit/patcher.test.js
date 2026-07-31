@@ -192,10 +192,10 @@ test('Rename Suffix option (renameSuffix) renames font family, full name, and Po
     let expectedPostScript;
     if (origPostScript.includes('-')) {
         const parts = origPostScript.split('-');
-        parts[0] = parts[0] + 'TT';
+        parts[0] = parts[0] + '-TT';
         expectedPostScript = parts.join('-');
     } else {
-        expectedPostScript = origPostScript + 'TT';
+        expectedPostScript = origPostScript + '-TT';
     }
     assert.strictEqual(targetNames.postScriptName.en, expectedPostScript, `${platform} postScriptName should be renamed`);
 });

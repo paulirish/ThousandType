@@ -126,4 +126,19 @@ test.describe('ThousandType Chrome Extension', () => {
     // In a patched font, grouped width should be wider than normal width due to space separator glyphs inserted!
     expect(measurements.diff).toBeGreaterThan(5); // At 32px, two space separators will add ~10-20px
   });
+
+  test('should inject global CSS rule to force calt and dgsp features', async () => {
+    // Load the CSS test page
+    await page.goto('http://localhost:3001/tests/e2e/extension-css-test.html');
+    
+    // Wait for the overrides style tag to be injected
+    const overridesStyle = await page.waitForSelector('style#thousandtype-overrides', { state: 'attached', timeout: 10000 });
+    
+    // Read the text content of the style tag
+    const styleContent = await overridesStyle.textContent();
+    console.log('Overrides style content:', styleContent);
+    
+    // Assert it contains the global CSS rule
+    expect(styleContent).toContain('*, pre, code, tt { font-feature-settings: "calt" 1, "dgsp" 1; }');
+  });
 });
