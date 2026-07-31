@@ -88,3 +88,7 @@ This document tracks planned improvements, roadmap phases, and known bugs.
 - [x] **Fix Roboto / default feature caching collision**:
   - Force `calt` and `dgsp` features globally in the injected overrides stylesheet to bypass browser font shaper caching issues.
   - Standardize renaming of internal font family (`<Family> TT`) and PostScript name (`<Family>-TT-<Style>`) to resolve layout engine font matching conflicts.
+- [x] **Variable Font Support (`gvar` table patching & metrics stripping)**:
+  - Resolve silent outline rendering failure on corporate pages (caused by browser out-of-bounds crashes when searching for variation data of newly added glyph indices).
+  - Patch the `gvar` table to update `glyphCount`, append empty offsets, and align `sharedTuplesOffset` and `glyphVariationDataArrayOffset`.
+  - Strip variable metrics tables (`HVAR`, `MVAR`, `VVAR`) to prevent layout-level metrics crashes.
