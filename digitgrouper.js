@@ -1083,6 +1083,14 @@
             writeLocaOffset(newLocaView, indexToLocFormat, newNumGlyphs, glyfData.length + finalUnderscoreSize);
         }
 
+        const maxOffset = options.terminal ? glyfCurrentOffset : (glyfData.length + finalUnderscoreSize);
+        // Technical Rationale: Format 0 loca table offsets are stored divided by 2 in 16-bit unsigned integers.
+        // If the total size of the glyf table exceeds 0x1FFFF (131070 bytes), the offsets will overflow the 16-bit range.
+        // We must return null to trigger a graceful fallback to the serial compiler, which can upgrade the loca format to 1 (long format).
+        if (indexToLocFormat === 0 && maxOffset > 0x1FFFF) {
+            return { newGlyfData: null, newLocaData: null };
+        }
+
         return { newGlyfData, newLocaData };
     }
 
