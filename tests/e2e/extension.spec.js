@@ -139,6 +139,6 @@ test.describe('ThousandType Chrome Extension', () => {
     console.log('Overrides style content:', styleContent);
     
     // Assert it contains the global CSS rule
-    expect(styleContent).toContain('*, pre, code, tt { font-feature-settings: "calt" 1, "dgsp" 1; }');
+    expect(styleContent).toContain('*, pre, code, tt { font-feature-settings: "calt" 1; }');
   });
 });
