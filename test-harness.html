@@ -171,6 +171,23 @@
 <script src="node_modules/opentype.js/dist/opentype.js"></script>
 <script src="writer-utils.js"></script>
 <script src="monospace.js"></script>
+<script src="node_modules/wawoff2/build/decompress_binding.js"></script>
+<script>
+  (function() {
+    const runtimeInit = new Promise(resolve => {
+      Module.onRuntimeInitialized = resolve;
+    });
+    window.wawoff2 = {
+      decompress: async function(buffer) {
+        await runtimeInit;
+        const uint8 = new Uint8Array(buffer);
+        const result = Module.decompress(uint8);
+        if (result === false) throw new Error('ConvertWOFF2ToTTF failed');
+        return result;
+      }
+    };
+  })();
+</script>
 <script src="digitgrouper.js"></script>
 </head>
 <body>
@@ -269,16 +286,16 @@ async function init() {
                         patchOptions.features[key] = val === 'null' ? null : val;
                     });
                 }
-                finalBuffer = window.DigitGrouper.patchFont(buffer.slice(0), patchOptions);
+                if (fontUrl.endsWith('.woff2')) {
+                    finalBuffer = await window.DigitGrouper.patchFontAsync(buffer.slice(0), patchOptions);
+                } else {
+                    finalBuffer = window.DigitGrouper.patchFont(buffer.slice(0), patchOptions);
+                }
             } catch (patchError) {
                 console.warn(`Patch failed for ${fontUrl}:`, patchError);
                 finalBuffer = buffer;
             }
         }
-
-        const originalFontFace = new FontFace('myFontOriginal', buffer);
-        await originalFontFace.load();
-        document.fonts.add(originalFontFace);
 
         window.currentFont = null;
         try {
@@ -288,10 +305,20 @@ async function init() {
             console.error("Failed to parse patched font with opentype.js:", e);
         }
 
-        const fontFace = new FontFace('myFont', finalBuffer);
+        const descriptors = {};
+        if (window.currentFont && window.currentFont.tables && window.currentFont.tables.fvar) {
+            descriptors.weight = '100 900';
+        }
+
+        const originalFontFace = new FontFace('myFontOriginal', buffer, descriptors);
+        await originalFontFace.load();
+        document.fonts.add(originalFontFace);
+
+        const fontFace = new FontFace('myFont', finalBuffer, descriptors);
         await fontFace.load();
         document.fonts.add(fontFace);
-        console.log(`Loaded ${fontUrl} (${patchParam ? 'patched' : 'unpatched'}) as 'myFont'`);
+        const weightParam = urlParams.get('weight') || 'normal';
+        document.querySelectorAll('textarea').forEach(t => t.style.fontWeight = weightParam);
 
         setupTest();
     } catch (e) {
@@ -361,7 +388,9 @@ async function runCanvasTest() {
     // Wait a frame to ensure style is applied to canvas element before drawing
     await new Promise(resolve => setTimeout(resolve, 50));
 
-    ctx.font = `${fontSize}px "myFont"`;
+    const urlParams = new URLSearchParams(window.location.search);
+    const weightVal = urlParams.get('weight') || 'normal';
+    ctx.font = `${weightVal} ${fontSize}px "myFont"`;
     ctx.textBaseline = 'alphabetic';
     ctx.fillStyle = 'black';
 
