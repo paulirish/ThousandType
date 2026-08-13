@@ -4,7 +4,6 @@ const {
   base64ToArrayBuffer,
   isAllowedStylesheetUrl
 } = require('./boundaries.js');
-console.log('ThousandType Content Script (Isolated) active.');
 
 // Listen for messages from the MAIN world (inject.js)
 window.addEventListener('message', (event) => {

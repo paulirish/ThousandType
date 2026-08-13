@@ -1,5 +1,4 @@
 // Content Script in MAIN world
-console.log('ThousandType Injected Script (Main World) active.');
 
 const OriginalFontFace = window.FontFace;
 const { isIconFont, normalizeFontBuffer } = require('./boundaries.js');
@@ -19,7 +18,6 @@ const pendingRequests = new Map();
 
 function requestPatch(payload) {
   const id = Math.random().toString(36).substring(2);
-  console.log(`ThousandType: requestPatch called, id=${id}, url=${payload.url || ''}`);
   return new Promise((resolve, reject) => {
     pendingRequests.set(id, { resolve, reject });
 
@@ -39,7 +37,6 @@ function requestPatch(payload) {
 
 function requestFetchCSS(url) {
   const id = Math.random().toString(36).substring(2);
-  console.log(`ThousandType: requestFetchCSS called, id=${id}, url=${url}`);
   return new Promise((resolve, reject) => {
     pendingRequests.set(id, { resolve, reject });
     window.postMessage({
@@ -56,19 +53,15 @@ window.addEventListener('message', (event) => {
     return;
   }
   const { id, success, patchedBuffer, cssText, error, logs } = event.data;
-  console.log(`ThousandType: Received response from content script, id=${id}, success=${success}`);
   const pending = pendingRequests.get(id);
   if (pending) {
     pendingRequests.delete(id);
     if (success) {
       if (patchedBuffer !== undefined) {
-        console.log(`ThousandType: Patch response success, id=${id}, buffer size=${patchedBuffer.byteLength}`);
         pending.resolve(patchedBuffer);
       } else if (cssText !== undefined) {
-        console.log(`ThousandType: CSS response success, id=${id}, content length=${cssText.length}`);
         pending.resolve(cssText);
       } else if (logs !== undefined) {
-        console.log(`ThousandType: Logs response success, id=${id}, count=${logs.length}`);
         pending.resolve(logs);
       } else {
         pending.resolve(event.data);
@@ -368,7 +361,6 @@ async function processStylesheet(sheet) {
       try {
         cssText = Array.from(sheet.cssRules).map(r => r.cssText).join('\n');
       } catch (corsError) {
-        console.log('ThousandType: CORS restriction on stylesheet, fetching via background:', href);
         // Cross-origin CSS
         cssText = await requestFetchCSS(href);
       }
@@ -381,13 +373,9 @@ async function processStylesheet(sheet) {
       if (!cssText.toLowerCase().includes('@font-face')) {
         return;
       }
-      console.log('ThousandType: CSS content extracted, length:', cssText.length);
       const overrides = await processCSS(cssText, href || document.baseURI);
       if (overrides) {
-        console.log('ThousandType: Injecting overrides, length:', overrides.length);
         injectOverrides(overrides);
-      } else {
-        console.log('ThousandType: No font overrides generated for stylesheet');
       }
     }
   } catch (err) {
