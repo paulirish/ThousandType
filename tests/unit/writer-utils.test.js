@@ -50,3 +50,27 @@ test('WriterUtils.calcChecksum', async (t) => {
         assert.strictEqual(WriterUtils.calcChecksum(data), 0);
     });
 });
+
+test('WriterUtils.parseSfntDirectory rejects malformed table directories', async (t) => {
+    await t.test('rejects a truncated table record instead of throwing', () => {
+        const data = new Uint8Array(12);
+        const view = new DataView(data.buffer);
+        view.setUint32(0, 0x00010000);
+        view.setUint16(4, 1);
+
+        assert.doesNotThrow(() => WriterUtils.parseSfntDirectory(data.buffer));
+        assert.strictEqual(WriterUtils.parseSfntDirectory(data.buffer), null);
+    });
+
+    await t.test('rejects a table range extending beyond the font data', () => {
+        const data = new Uint8Array(28);
+        const view = new DataView(data.buffer);
+        view.setUint32(0, 0x00010000);
+        view.setUint16(4, 1);
+        WriterUtils.writeTag(view, 12, 'head');
+        view.setUint32(20, 24);
+        view.setUint32(24, 8);
+
+        assert.strictEqual(WriterUtils.parseSfntDirectory(data.buffer), null);
+    });
+});
