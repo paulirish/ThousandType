@@ -83,6 +83,8 @@ This document tracks planned improvements, roadmap phases, and known bugs.
 - [x] **Caching**: Implement URL-based caching using `IndexedDB` in the extension's background script to store patched font buffers, avoiding re-patching on every page load.
 
 ## Phase 5: Refinements & Bug Fixes
+- [x] **Reject truncated or out-of-bounds SFNT table directories safely**:
+  - Validate the complete table-record directory and every referenced table range before binary patching untrusted font data.
 - [x] **Avoid grouping 4-digit years**:
   - Implement GSUB rules to detect and avoid grouping 4-digit numbers in the 1000-2999 range when they appear in isolation.
 - [x] **Fix Roboto / default feature caching collision**:

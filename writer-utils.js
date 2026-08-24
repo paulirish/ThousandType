@@ -192,6 +192,8 @@
         if (view.byteLength < 12) return null;
         const signature = view.getUint32(0);
         const numTables = view.getUint16(4);
+        const directoryLength = 12 + numTables * 16;
+        if (directoryLength > view.byteLength) return null;
         const tables = [];
         const tableMap = {};
         for (let i = 0; i < numTables; i++) {
@@ -200,6 +202,7 @@
             const checksum = view.getUint32(offset + 4);
             const tableOffset = view.getUint32(offset + 8);
             const length = view.getUint32(offset + 12);
+            if (tableOffset + length > view.byteLength) return null;
             const entry = { tag, checksum, offset: tableOffset, length };
             tables.push(entry);
             tableMap[tag] = entry;
