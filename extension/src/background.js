@@ -30,6 +30,7 @@ fetch('data:application/octet-stream;base64,AGFzbQEAAAABag9gAX8Bf2ACf38AYAN/f38B
 
 const DigitGrouper = require('../../digitgrouper.js');
 const { getCachedFont, cacheFont } = require('./cache.js');
+const { extractFontFaceRules, makeFontCacheKey } = require('./boundaries.js');
 
 console.log('ThousandType Background worker active.');
 console.log('DEBUG: Object.getOwnPropertyNames is native:', Object.getOwnPropertyNames.toString().includes('[native code]'), Object.getOwnPropertyNames.toString());
@@ -74,8 +75,9 @@ chrome.runtime.onMessage.addListener((message, sender, sendResponse) => {
         return response.text();
       })
       .then(cssText => {
-        console.log(`SW BROWSER: FETCH_CSS success, url=${url}, content length=${cssText.length}`);
-        sendResponse({ success: true, cssText });
+        const fontFaceRules = extractFontFaceRules(cssText);
+        console.log(`SW BROWSER: FETCH_CSS success, url=${url}, font-face length=${fontFaceRules.length}`);
+        sendResponse({ success: true, cssText: fontFaceRules });
       })
       .catch(error => {
         console.error(`SW BROWSER: Failed to fetch CSS ${url}:`, error);
@@ -91,6 +93,8 @@ chrome.runtime.onMessage.addListener((message, sender, sendResponse) => {
 });
 
 async function handlePatchFont(url, options = {}, buffer = null) {
+  const patchOptions = Object.assign({ renameSuffix: 'TT' }, options);
+  const cacheKey = url ? makeFontCacheKey(url, patchOptions) : null;
   // Support optional delay parameter in URL for E2E cache-collision testing
   if (url && url.includes('delay=')) {
     const delay = parseInt(url.split('delay=')[1], 10) || 0;
@@ -99,7 +103,7 @@ async function handlePatchFont(url, options = {}, buffer = null) {
 
   // 1. Check cache first if url is provided
   if (url) {
-    const cached = await getCachedFont(url);
+    const cached = await getCachedFont(cacheKey);
     if (cached) {
       console.log(`[Cache Hit] Using cached patched font for: ${url}`);
       return cached;
@@ -124,12 +128,11 @@ async function handlePatchFont(url, options = {}, buffer = null) {
   }
 
   // 3. Patch the font buffer
-  const patchOptions = Object.assign({ renameSuffix: 'TT' }, options);
   const patchedBuffer = await DigitGrouper.patchFontAsync(originalBuffer.slice(0), patchOptions);
 
   // 4. Cache the result if url is provided
   if (url) {
-    await cacheFont(url, patchedBuffer);
+    await cacheFont(cacheKey, patchedBuffer);
   }
 
   return patchedBuffer;

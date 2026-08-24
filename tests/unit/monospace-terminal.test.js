@@ -5,7 +5,13 @@ const test = require('node:test');
 const opentype = require('opentype.js');
 const DigitGrouper = require('../../digitgrouper.js');
 
-test('Monospace Terminal mode patches TTF and OTF correctly', () => {
+test('Supplemental compatibility: terminal mode patches Droid Sans Mono and SF Mono', (t) => {
+  const requiredFixtures = [
+    path.join(__dirname, '../../test_fonts/srcfonts/DroidSansMono.ttf'),
+    path.join(__dirname, '../../test_fonts/srcfonts/SF Mono/SF-Mono-Regular.otf')
+  ];
+  const missingFixture = requiredFixtures.find(fixture => !fs.existsSync(fixture));
+  if (missingFixture) return t.skip(`optional font fixture not installed: ${missingFixture}`);
   const getGlyphByName = (font, name) => {
     for (let i = 0; i < font.glyphs.length; i++) {
       const g = font.glyphs.get(i);

@@ -21,8 +21,9 @@ function getSfntTableTags(buffer) {
   return tags;
 }
 
-test('Roboto-Black.ttf patching preserves hinting and outlines format', () => {
+test('Supplemental compatibility: Roboto-Black.ttf preserves hinting and outlines format', (t) => {
   const fontPath = path.join(__dirname, '../../test_fonts/srcfonts/Roboto-Black.ttf');
+  if (!fs.existsSync(fontPath)) return t.skip(`optional font fixture not installed: ${fontPath}`);
   const buffer = fs.readFileSync(fontPath);
   const originalArrayBuffer = buffer.buffer.slice(buffer.byteOffset, buffer.byteOffset + buffer.byteLength);
 
