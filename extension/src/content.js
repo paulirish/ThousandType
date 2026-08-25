@@ -1,4 +1,5 @@
 // Content Script in ISOLATED world
+const { isAllowedStylesheetUrl } = require('./boundaries.js');
 console.log('ThousandType Content Script (Isolated) active.');
 
 // Listen for messages from the MAIN world (inject.js)
@@ -10,7 +11,16 @@ window.addEventListener('message', (event) => {
 
   const { id, type, url, options, buffer } = event.data;
 
-  if (type === 'PATCH_FONT' || type === 'FETCH_CSS' || type === 'GET_SW_LOGS') {
+  if (type === 'PATCH_FONT' || type === 'FETCH_CSS') {
+    if (type === 'FETCH_CSS' && !isAllowedStylesheetUrl(document, url)) {
+      window.postMessage({
+        source: 'ThousandType-Content',
+        id,
+        success: false,
+        error: 'Stylesheet URL is not attached to this document'
+      }, '*');
+      return;
+    }
     const payload = { ...event.data };
     if (payload.buffer instanceof ArrayBuffer) {
       // Encode ArrayBuffer to Base64 before sending via chrome.runtime.sendMessage.

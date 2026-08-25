@@ -2,6 +2,7 @@
 console.log('ThousandType Injected Script (Main World) active.');
 
 const OriginalFontFace = window.FontFace;
+const { normalizeFontBuffer } = require('./boundaries.js');
 const FontFaceSetProto = Object.getPrototypeOf(document.fonts);
 const originalAdd = FontFaceSetProto.add;
 const originalHas = FontFaceSetProto.has;
@@ -102,7 +103,7 @@ window.FontFace = function PatchedFontFace(family, source, descriptors) {
       }
     }
   } else if (source instanceof ArrayBuffer || ArrayBuffer.isView(source)) {
-    fontBuffer = source instanceof ArrayBuffer ? source : source.buffer;
+    fontBuffer = normalizeFontBuffer(source);
   }
 
   const instance = new OriginalFontFace(family, source, descriptors);
@@ -464,19 +465,3 @@ async function processCSSAsync(cssText, baseUrl) {
     console.warn('ThousandType: Failed to process dynamic CSS:', err);
   }
 }
-
-window.__getThousandTypeSWLogs = function() {
-  const id = Math.random().toString(36).substring(2);
-  console.log(`ThousandType: Requesting SW logs, id=${id}`);
-  return new Promise((resolve, reject) => {
-    pendingRequests.set(id, {
-      resolve: (logs) => resolve(logs),
-      reject
-    });
-    window.postMessage({
-      source: 'ThousandType-Inject',
-      id,
-      type: 'GET_SW_LOGS'
-    }, '*');
-  });
-};
