@@ -5,13 +5,12 @@ const test = require('node:test');
 const opentype = require('opentype.js');
 const DigitGrouper = require('../../digitgrouper.js');
 
-test('CFF OTF font patching structures', () => {
+test('Supplemental compatibility: CFF OTF font patching structures', (t) => {
   const fontPath = path.join(__dirname, '../../test_fonts/srcfonts/New York/NewYorkExtraLarge-Regular.otf');
   
   // If the font doesn't exist (e.g. in a thin checkout, though it should be there), skip
   if (!fs.existsSync(fontPath)) {
-    console.warn(`Skipping CFF test: ${fontPath} not found.`);
-    return;
+    return t.skip(`optional proprietary fixture not installed: ${fontPath}`);
   }
 
   const buffer = fs.readFileSync(fontPath);

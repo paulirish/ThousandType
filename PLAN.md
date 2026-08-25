@@ -83,6 +83,11 @@ This document tracks planned improvements, roadmap phases, and known bugs.
 - [x] **Caching**: Implement URL-based caching using `IndexedDB` in the extension's background script to store patched font buffers, avoiding re-patching on every page load.
 
 ## Phase 5: Refinements & Bug Fixes
+- [x] **Harden extension boundaries and test portability**:
+  - [x] Prevent page-forged messages from using the extension as an arbitrary cross-origin fetch proxy.
+  - [x] Preserve `ArrayBufferView` byte ranges when patching programmatic fonts.
+  - [x] Scope cached fonts by normalized patch options and patcher version.
+  - [x] Mark compatibility tests that require unavailable proprietary font fixtures as supplemental skips.
 - [x] **Reject truncated or out-of-bounds SFNT table directories safely**:
   - Validate the complete table-record directory and every referenced table range before binary patching untrusted font data.
 - [x] **Avoid grouping 4-digit years**:

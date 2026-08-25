@@ -20,8 +20,9 @@ function getSfntTableTags(buffer) {
   return tags;
 }
 
-test('Vertical metrics and hinting tables preservation', () => {
+test('Supplemental compatibility: SF Pro vertical metrics and hinting preservation', (t) => {
   const fontPath = path.join(__dirname, '../../test_fonts/srcfonts/SF - TrueType versions/SF Pro/sf-pro-text_ultralight.ttf');
+  if (!fs.existsSync(fontPath)) return t.skip(`optional proprietary fixture not installed: ${fontPath}`);
   const buffer = fs.readFileSync(fontPath);
   
   // 1. Verify original font outlinesFormat is truetype
