@@ -875,7 +875,7 @@ var opentype = (() => {
   var LIMIT16 = 32768;
   var LIMIT32 = 2147483648;
   var MIN_16_16 = -(1 << 15);
-  var MAX_16_16 = (1 << 15) - 1 + 1 / (1 << 16);
+  var MAX_16_16 = 2147483647 / 65536;
   var decode = {};
   var encode = {};
   var sizeOf = {};
@@ -1688,9 +1688,7 @@ var opentype = (() => {
     return dataView.getInt32(offset, false);
   }
   function getFixed(dataView, offset) {
-    const decimal = dataView.getInt16(offset, false);
-    const fraction = dataView.getUint16(offset + 2, false);
-    return decimal + fraction / 65535;
+    return dataView.getInt32(offset, false) / 65536;
   }
   function getTag(dataView, offset) {
     let tag = "";

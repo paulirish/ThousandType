@@ -99,6 +99,9 @@ This document tracks planned improvements, roadmap phases, and known bugs.
   - Resolve silent outline rendering failure on corporate pages (caused by browser out-of-bounds crashes when searching for variation data of newly added glyph indices).
   - Patch the `gvar` table to update `glyphCount`, append empty offsets, and align `sharedTuplesOffset` and `glyphVariationDataArrayOffset`.
   - Strip variable metrics tables (`HVAR`, `MVAR`, `VVAR`) to prevent layout-level metrics crashes.
+- [x] **Fix 16.16 Fixed-Point Overflow in STAT Table Serialization**:
+  - Fix `getFixed` parsing division in `opentype.js` (`/ 65536` instead of `/ 65535`) and `MAX_16_16` constant bounds (`0x7fffffff / 65536`).
+  - Rebuild opentype.js and extension bundles to fix font patching on fonts with STAT tables (e.g. Google Sans).
 
 ## Phase 6: Test Suite Fortification & Simplification Prep
 - [x] Fix double-reversed backtrack order in YYYYMMDD date avoidance (`makeAvoidRuleLTR` in `digitgrouper.js`), caught by HarfBuzz shaping tests.
