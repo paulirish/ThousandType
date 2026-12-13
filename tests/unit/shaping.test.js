@@ -148,7 +148,7 @@ test('Feature option configurations shape as configured', async () => {
 test('CFF OTF, WOFF1, and Variable WOFF2 shaping', async () => {
     // sample.otf (CFF OTF)
     {
-        const patched = DigitGrouper.patchFont(readFontBuffer('sample.otf'));
+        const patched = DigitGrouper.patchFont(readFontBuffer('test_fonts/sample.otf'));
         const shaper = await createShaper(patched);
         assert.equal(shaper.formatShaped('123456789', CALT_ONLY), '123_456_789');
         assert.equal(shaper.formatShaped('123456789', DGSP_ONLY), '123 456 789');

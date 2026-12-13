@@ -40,10 +40,10 @@ function scanDir(dir, fileList = []) {
 console.log(`Scanning ${srcfontsDir}...`);
 const fonts = scanDir(srcfontsDir);
 
-// Add default sample.otf which is in root
+// Add default sample.otf
 fonts.unshift({
     name: 'sample (Default)',
-    path: 'sample.otf'
+    path: 'test_fonts/sample.otf'
 });
 
 fs.writeFileSync(outputJsonPath, JSON.stringify(fonts, null, 2));

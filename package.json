@@ -1,11 +1,11 @@
 {
-  "name": "app",
+  "name": "thousandtype",
   "version": "1.0.0",
-  "description": "",
+  "description": "Dynamically augment fonts with OpenType GSUB/GPOS digit grouping (thousand separators).",
   "main": "src/digitgrouper.js",
   "scripts": {
-    "build": "node extension/build.js",
-    "build:extension": "node extension/build.js",
+    "build": "node tools/build.js",
+    "build:extension": "node tools/build.js",
     "test": "node --test tests/unit/*.test.js",
     "test:coverage": "node --test --experimental-test-coverage --test-coverage-exclude='tests/**' --test-coverage-exclude='third_party/**' tests/unit/*.test.js",
     "test:playwright": "pnpm run build && playwright test",
