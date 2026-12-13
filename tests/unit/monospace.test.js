@@ -1,8 +1,9 @@
 const test = require('node:test');
 const assert = require('node:assert/strict');
 const opentype = require('opentype.js');
-const DigitGrouper = require('../../digitgrouper.js');
-const Monospace = require('../../monospace.js');
+const DigitGrouper = require('../../src/digitgrouper.js');
+const Rules = require('../../src/grouping-rules.js');
+const OTLayout = require('../../src/ot-layout.js');
 const {
     readFontBuffer,
     getTableTags,
@@ -21,7 +22,7 @@ function getGlyphByName(font, name) {
 test('isFontMonospaced detection across real, synthetic, and degenerate fonts', () => {
     const roboto = opentype.parse(readFontBuffer('test_fonts/Roboto-Regular.ttf'));
     assert.equal(DigitGrouper.isFontMonospaced(roboto), false);
-    assert.equal(Monospace.isFontMonospaced(roboto), false);
+    assert.equal(DigitGrouper.isFontMonospaced(roboto), false);
 
     const monoTtf = opentype.parse(makeMonospaceTTF(readFontBuffer('test_fonts/Changa-Regular.ttf'), 600));
     assert.equal(DigitGrouper.isFontMonospaced(monoTtf), true);
@@ -37,14 +38,14 @@ test('isFontMonospaced detection across real, synthetic, and degenerate fonts', 
         descender: -200,
         glyphs: [new opentype.Glyph({ name: '.notdef', unicode: 0, advanceWidth: 500, path: new opentype.Path() })]
     });
-    assert.equal(Monospace.isFontMonospaced(emptyFont), false);
+    assert.equal(DigitGrouper.isFontMonospaced(emptyFont), false);
 
     const throwingFont = {
         charToGlyph() {
             throw new Error('cmap missing');
         }
     };
-    assert.equal(Monospace.isFontMonospaced(throwingFont), false);
+    assert.equal(DigitGrouper.isFontMonospaced(throwingFont), false);
 });
 
 test('Non-terminal monospace TTF with existing GPOS merges pinch lookups and builds scaled underscore composite', () => {
@@ -149,19 +150,16 @@ test('Monospace GPOS merge failure fallback & feature validation', async (t) => 
         assert.deepEqual(patchedFont.tables.gpos.lookups.map(l => l.lookupType), [1, 1, 8]);
     });
 
-    await t.test('buildDigitGroupingGPOSTable validates feature tag length', () => {
-        const font = originalParse(rawMono);
-        const glyphMap = { zero: 1, 'thsp.sep3': 2 };
+    await t.test('DigitGrouper.patchFont validates feature tag length', () => {
         assert.throws(
-            () => Monospace.buildDigitGroupingGPOSTable(font, glyphMap, [], 200, { features: { space: 'bad' } }),
+            () => DigitGrouper.patchFont(rawMono, { features: { space: 'bad' } }),
             /Invalid OpenType feature tag/
         );
     });
 
-    await t.test('buildDigitGroupingGPOSTable returns null when digits or separators are missing', () => {
-        const font = originalParse(rawMono);
-        assert.equal(Monospace.buildDigitGroupingGPOSTable(font, { 'thsp.sep3': 1 }, [], 200), null);
-        assert.equal(Monospace.buildDigitGroupingGPOSTable(font, { zero: 1 }, [], 200), null);
+    await t.test('Rules.buildGPOSSpec returns null when digits or separators are missing', () => {
+        assert.equal(Rules.buildGPOSSpec({ 'thsp.sep3': 1 }, 200), null);
+        assert.equal(Rules.buildGPOSSpec({ zero: 1 }, 200), null);
     });
 });
 
@@ -237,7 +235,7 @@ test('GPOS compiler unit tests (SinglePos Format 1/2, Lookup Type 8, error handl
                 valueRecord: { xPlacement: 100 }
             }]
         };
-        const bytes = Monospace.writeGPOS(lookup, glyphMap);
+        const bytes = OTLayout.compileGPOS(lookup);
         const view = new DataView(bytes.buffer, bytes.byteOffset, bytes.byteLength);
         assert.equal(view.getUint32(0), 0x00010000);
         const lookupListOffset = view.getUint16(8);
@@ -264,7 +262,7 @@ test('GPOS compiler unit tests (SinglePos Format 1/2, Lookup Type 8, error handl
                 ]
             }]
         };
-        const bytes = Monospace.writeGPOS(lookup, glyphMap);
+        const bytes = OTLayout.compileGPOS(lookup);
         const view = new DataView(bytes.buffer, bytes.byteOffset, bytes.byteLength);
         assert.equal(view.getUint32(0), 0x00010000);
     }
@@ -281,7 +279,7 @@ test('GPOS compiler unit tests (SinglePos Format 1/2, Lookup Type 8, error handl
                 posLookupRecords: [{ sequenceIndex: 0, lookupListIndex: 0 }, { sequenceIndex: 1, lookupListIndex: 1 }]
             }]
         };
-        const bytes = Monospace.writeGPOS(lookup, glyphMap);
+        const bytes = OTLayout.compileGPOS(lookup);
         const view = new DataView(bytes.buffer, bytes.byteOffset, bytes.byteLength);
         const lookupListOffset = view.getUint16(8);
         const lookupOffset = lookupListOffset + view.getUint16(lookupListOffset + 2);
@@ -298,11 +296,11 @@ test('GPOS compiler unit tests (SinglePos Format 1/2, Lookup Type 8, error handl
 
     // Unsupported posFormat throws
     assert.throws(
-        () => Monospace.writeGPOS({
+        () => OTLayout.compileGPOS({
             lookupType: 1,
             lookupFlag: 0,
             subtables: [{ posFormat: 9, coverage: { format: 1, glyphs: [11] }, valueFormat: 1 }]
-        }, glyphMap),
+        }),
         /Unsupported GPOS Lookup Type 1 Subtable Format 9/
     );
 });

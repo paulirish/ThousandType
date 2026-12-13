@@ -3,7 +3,7 @@ const path = require('path');
 const assert = require('assert');
 const test = require('node:test');
 const opentype = require('opentype.js');
-const digitgrouper = require('../../digitgrouper.js');
+const digitgrouper = require('../../src/digitgrouper.js');
 
 const glyphMap = {
   '.notdef': 0,

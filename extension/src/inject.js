@@ -2,7 +2,7 @@
 console.log('ThousandType Injected Script (Main World) active.');
 
 const OriginalFontFace = window.FontFace;
-const { normalizeFontBuffer } = require('./boundaries.js');
+const { isIconFont, normalizeFontBuffer } = require('./boundaries.js');
 const FontFaceSetProto = Object.getPrototypeOf(document.fonts);
 const originalAdd = FontFaceSetProto.add;
 const originalHas = FontFaceSetProto.has;
@@ -13,11 +13,6 @@ const originalClear = FontFaceSetProto.clear;
 const originalToPatched = new Map();
 const patchedToOriginal = new Map();
 const originalFontsSet = new Set();
-
-function isIconFont(name) {
-  if (!name || typeof name !== 'string') return false;
-  return /icon|symbol|awesome|glyph|feather|icomoon|octicon/i.test(name);
-}
 
 // Message routing to content script
 const pendingRequests = new Map();

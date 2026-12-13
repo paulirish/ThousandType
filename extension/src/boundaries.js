@@ -72,9 +72,35 @@ function extractFontFaceRules(cssText) {
   return rules.join('\n');
 }
 
+function isIconFont(name) {
+  if (!name || typeof name !== 'string') return false;
+  return /icon|symbol|awesome|glyph|feather|icomoon|octicon/i.test(name);
+}
+
+function arrayBufferToBase64(buffer) {
+  const bytes = new Uint8Array(buffer);
+  let binary = '';
+  for (let i = 0; i < bytes.length; i += 8192) {
+    binary += String.fromCharCode.apply(null, bytes.subarray(i, i + 8192));
+  }
+  return btoa(binary);
+}
+
+function base64ToArrayBuffer(base64) {
+  const binaryString = atob(base64);
+  const bytes = new Uint8Array(binaryString.length);
+  for (let i = 0; i < binaryString.length; i++) {
+    bytes[i] = binaryString.charCodeAt(i);
+  }
+  return bytes.buffer;
+}
+
 module.exports = {
+  arrayBufferToBase64,
+  base64ToArrayBuffer,
   extractFontFaceRules,
   isAllowedStylesheetUrl,
+  isIconFont,
   makeFontCacheKey,
   normalizeFontBuffer
 };

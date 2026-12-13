@@ -2,8 +2,35 @@ const esbuild = require('esbuild');
 const path = require('path');
 const fs = require('fs');
 
+const browserGlobalsPlugin = {
+  name: 'browser-globals',
+  setup(build) {
+    build.onResolve({ filter: /^(opentype\.js|wawoff2)$/ }, args => ({
+      path: args.path,
+      namespace: 'browser-global'
+    }));
+    build.onLoad({ filter: /.*/, namespace: 'browser-global' }, args => {
+      const globalName = args.path === 'opentype.js' ? 'opentype' : 'wawoff2';
+      return { contents: `module.exports = globalThis.${globalName};`, loader: 'js' };
+    });
+  }
+};
+
 async function build() {
   try {
+    await esbuild.build({
+      entryPoints: [path.resolve(__dirname, '../src/digitgrouper.js')],
+      bundle: true,
+      outfile: path.resolve(__dirname, '../dist/digitgrouper.js'),
+      platform: 'browser',
+      target: ['chrome111'],
+      format: 'iife',
+      globalName: 'DigitGrouper',
+      plugins: [browserGlobalsPlugin],
+      sourcemap: true,
+      logLevel: 'info'
+    });
+
     await esbuild.build({
       entryPoints: [
         path.resolve(__dirname, 'src/background.js'),
