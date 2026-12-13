@@ -1,13 +1,13 @@
-# DigitGrouper.js (Phase 1: Prototype Engine)
+# ThousandType (`DigitGrouper`)
 
-DigitGrouper.js is a library for dynamically augmenting fonts with digit grouping (thousand separators) using OpenType GPOS rules, preserving text content integrity.
+ThousandType dynamically augments fonts with digit grouping (thousand separators) using OpenType GSUB and GPOS rules, preserving text content integrity.
 
 ## Features
 
-*   **Standalone Library**: Works in Node.js and Browser.
-*   **Font Format Support**: Supports TTF, OTF, and WOFF2 (via async API).
+*   **Standalone Library**: Works in Node.js (`src/digitgrouper.js`) and Browser/Worker (`dist/digitgrouper.js` via `pnpm run build`).
+*   **Font Format Support**: Supports TTF, OTF, WOFF1, and WOFF2 (via async API).
 *   **Font Parsing**: Uses `opentype.js`.
-*   **GPOS Injection**: Adds Chaining Contextual Positioning (Type 8) to group digits.
+*   **GSUB & GPOS Injection**: Uses GSUB Chaining Contextual Substitution (Type 6) / Multiple Substitution (Type 2) for proportional fonts, and GPOS (Type 8) or shifted GSUB alternates for monospace fonts.
 *   **GSUB Alternate Shifting**: Supports monospace layout preservation in terminal/editor environments.
 *   **Visual Grouping**: Creates gaps between digit groups (e.g., `1 000 000`) without modifying characters.
 
@@ -66,15 +66,21 @@ Run Playwright E2E tests (including the Chrome Extension tests):
 pnpm run test:playwright
 ```
 
-For manual testing, open `test-harness.html` in a browser to see side-by-side comparisons. You will need to serve the directory locally:
+For manual testing, build the browser bundle and serve the directory locally to open `test-harness.html`:
 
 ```bash
+pnpm run build
 python3 -m http.server 3001
 ```
 
 ## Implementation Details
 
-The library manually constructs the binary GPOS table because `opentype.js`'s default writer does not support complex GPOS lookups (specifically Type 8). It then injects this table into the font file structure.
+Because `opentype.js` does not write contextual GSUB/GPOS lookups (GSUB Type 6 / GPOS Type 8), the core engine under `src/` constructs and merges them directly:
+
+*   `src/sfnt.js` — SFNT binary container parsing, `BinaryWriter`, checksums, and `SFNT.rewrite()`.
+*   `src/ot-layout.js` — Unified GSUB/GPOS binary compiler, opaque lookup merger, and feature registration.
+*   `src/grouping-rules.js` — Declarative digit-grouping, date/4-digit avoidance cascades, monospace GPOS, and terminal pinching rules.
+*   `src/digitgrouper.js` — Font-patching pipeline (`patchFont`, `patchFontAsync`, `isFontMonospaced`, `isIconFont`) with fast binary TTF patching.
 
 ### Monospace & Terminal Positioning Modes
 

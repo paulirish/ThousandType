@@ -171,4 +171,10 @@ test('SFNT & OTLayout binary building blocks (BinaryWriter, writeCoverage, write
         assert.equal(mView.getUint16(6), 12, 'new lookup offset points right after existing tables');
         assert.deepEqual(Array.from(merged.subarray(8)), [1, 2, 3, 4, 5, 6]);
     });
+
+    await t.test('compileGSUB Lookup Type 1 handles empty substitution map gracefully', () => {
+        const bytes = OTLayout.compileGSUB(1, { substitutions: { missingA: 'missingB' } }, { zero: 1 });
+        assert.ok(bytes instanceof Uint8Array);
+        assert.ok(bytes.length > 0);
+    });
 });

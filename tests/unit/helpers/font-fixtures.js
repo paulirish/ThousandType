@@ -30,83 +30,21 @@ function toUint8Array(data) {
 }
 
 function replaceTables(arrayBuffer, tableMapToInject = {}, stripTags = []) {
-    const parsed = SFNT.parseDirectory(arrayBuffer);
-    if (!parsed) {
+    if (!SFNT.parseDirectory(arrayBuffer)) {
         throw new Error('Failed to parse SFNT directory');
     }
 
-    const tableEntries = new Map();
-    for (const t of parsed.tables) {
-        if (stripTags.includes(t.tag)) continue;
-        tableEntries.set(t.tag, new Uint8Array(arrayBuffer, t.offset, t.length));
-    }
-
+    const replace = {};
+    const strip = [...stripTags];
     for (const [tag, rawData] of Object.entries(tableMapToInject)) {
         if (rawData === null || rawData === undefined) {
-            tableEntries.delete(tag);
+            strip.push(tag);
         } else {
-            tableEntries.set(tag, toUint8Array(rawData));
+            replace[tag] = toUint8Array(rawData);
         }
     }
 
-    const headRaw = tableEntries.get('head');
-    if (headRaw && headRaw.length >= 12) {
-        const headCopy = new Uint8Array(headRaw);
-        const headView = new DataView(headCopy.buffer, headCopy.byteOffset, headCopy.byteLength);
-        headView.setUint32(8, 0);
-        tableEntries.set('head', headCopy);
-    }
-
-    const sortedTags = Array.from(tableEntries.keys()).sort((a, b) => (a < b ? -1 : a > b ? 1 : 0));
-    const numTables = sortedTags.length;
-
-    let currentOffset = 12 + numTables * 16;
-    const records = sortedTags.map(tag => {
-        const data = tableEntries.get(tag);
-        const paddedLen = (data.length + 3) & ~3;
-        const entry = {
-            tag,
-            data,
-            checksum: SFNT.calcChecksum(data),
-            offset: currentOffset,
-            length: data.length
-        };
-        currentOffset += paddedLen;
-        return entry;
-    });
-
-    const outBuffer = new ArrayBuffer(currentOffset);
-    const outView = new DataView(outBuffer);
-    const outBytes = new Uint8Array(outBuffer);
-
-    outView.setUint32(0, parsed.signature);
-    outView.setUint16(4, numTables);
-    const entrySelector = numTables > 0 ? Math.floor(Math.log2(numTables)) : 0;
-    const searchRange = numTables > 0 ? Math.pow(2, entrySelector) * 16 : 0;
-    const rangeShift = numTables * 16 - searchRange;
-    outView.setUint16(6, searchRange);
-    outView.setUint16(8, entrySelector);
-    outView.setUint16(10, rangeShift);
-
-    let headOffset = -1;
-    for (let i = 0; i < numTables; i++) {
-        const r = records[i];
-        const dirOffset = 12 + i * 16;
-        SFNT.writeTag(outView, dirOffset, r.tag);
-        outView.setUint32(dirOffset + 4, r.checksum);
-        outView.setUint32(dirOffset + 8, r.offset);
-        outView.setUint32(dirOffset + 12, r.length);
-        outBytes.set(r.data, r.offset);
-        if (r.tag === 'head') headOffset = r.offset;
-    }
-
-    if (headOffset !== -1) {
-        const fileChecksum = SFNT.calcChecksum(outBytes);
-        const adjustment = (0xB1B0AFBA - fileChecksum) >>> 0;
-        outView.setUint32(headOffset + 8, adjustment);
-    }
-
-    return outBuffer;
+    return SFNT.rewrite(arrayBuffer, { replace, strip });
 }
 
 function stripTables(arrayBuffer, tags) {
