@@ -149,3 +149,19 @@ test('Icon fonts and digit-less fonts are returned byte-for-byte untouched', asy
         assert.deepEqual(new Uint8Array(patched), new Uint8Array(raw));
     });
 });
+
+test('Google Sans STAT table rangeMaxValue 0x7fffffff parses and serializes without 16.16 overflow', async () => {
+    const raw = readFontBuffer('test_fonts/googlesans.woff2');
+    const decompressed = await wawoff2.decompress(new Uint8Array(raw));
+    const sfntBuf = decompressed.buffer.slice(decompressed.byteOffset, decompressed.byteOffset + decompressed.byteLength);
+
+    // Direct opentype.js round-trip exercises getFixed (/ 65536) and MAX_16_16 even though TTF patching skips toArrayBuffer
+    const font = opentype.parse(sfntBuf);
+    assert.equal(font.tables.stat.values[0].rangeMaxValue, 0x7fffffff / 65536);
+    delete font.tables.gsub;
+    delete font.tables.gpos;
+    assert.ok(font.toArrayBuffer().byteLength > 0);
+
+    const patched = await DigitGrouper.patchFontAsync(raw, { renameSuffix: 'TT' });
+    assert.ok(patched.byteLength > 0);
+});

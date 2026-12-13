@@ -1,0 +1,656 @@
+From 54060de4d45da822c7337664bcb94f007883fa52 Mon Sep 17 00:00:00 2001
+From: Paul Irish <commits@paul.irish>
+Date: Fri, 29 May 2026 07:10:21 -0700
+Subject: [PATCH] port serialization and parsing performance patches
+
+---
+ package.json        |   1 +
+ src/glyphset.mjs    |   1 +
+ src/tables/cff.mjs  |  71 ++++++++++++++++++----
+ src/tables/sfnt.mjs | 140 ++++++++++++++++++++++++++------------------
+ src/types.mjs       | 101 ++++++++++++++++++++++----------
+ 5 files changed, 216 insertions(+), 98 deletions(-)
+
+diff --git a/package.json b/package.json
+index 80b84b7..7ffd351 100644
+--- a/package.json
++++ b/package.json
+@@ -24,6 +24,7 @@
+   "browser": "./dist/opentype.js",
+   "module": "./dist/opentype.mjs",
+   "scripts": {
++    "prepare": "npm run build",
+     "build": "npm run b:umd && npm run b:esm",
+     "dist": " npm run d:umd && npm run d:esm",
+     "test": "npm run build && npm run dist && mocha --recursive && npm run lint",
+diff --git a/src/glyphset.mjs b/src/glyphset.mjs
+index 4aaa687..737c96a 100644
+--- a/src/glyphset.mjs
++++ b/src/glyphset.mjs
+@@ -161,6 +161,7 @@ function ttfGlyphLoader(font, index, parseGlyph, data, position, buildPath) {
+ function cffGlyphLoader(font, index, parseCFFCharstring, charstring, version) {
+     return function() {
+         const glyph = new Glyph({index: index, font: font});
++        glyph._rawCharstring = charstring;
+ 
+         glyph.path = function() {
+             const path = parseCFFCharstring(font, glyph, charstring, version);
+diff --git a/src/tables/cff.mjs b/src/tables/cff.mjs
+index 6c15c41..3c36a77 100755
+--- a/src/tables/cff.mjs
++++ b/src/tables/cff.mjs
+@@ -17,6 +17,7 @@ import glyphset from '../glyphset.mjs';
+ import parse from '../parse.mjs';
+ import Path from '../path.mjs';
+ import table from '../table.mjs';
++import { sizeOf, encode } from '../types.mjs';
+ 
+ // Custom equals function that can also check lists.
+ function equals(a, b) {
+@@ -1301,6 +1302,8 @@ function parseCFFTable(data, start, font, opt) {
+     if (header.formatMajor < 2) {
+         const privateDictOffset = start + topDict.private[1];
+         const privateDict = parseCFFPrivateDict(data, privateDictOffset, topDict.private[0], stringIndex.objects, header.formatMajor);
++        console.log('parseCFFTable topDict.private:', topDict.private, 'privateDictOffset:', privateDictOffset);
++        console.log('parseCFFTable privateDict:', privateDict);
+         font.defaultWidthX = privateDict.defaultWidthX;
+         font.nominalWidthX = privateDict.nominalWidthX;
+ 
+@@ -1309,9 +1312,11 @@ function parseCFFTable(data, start, font, opt) {
+             const subrIndex = parseCFFIndex(data, subrOffset);
+             font.subrs = subrIndex.objects;
+             font.subrsBias = calcCFFSubroutineBias(font.subrs);
++            console.log('parseCFFTable subrs offset:', privateDict.subrs, 'subrOffset:', subrOffset, 'count:', font.subrs.length);
+         } else {
+             font.subrs = [];
+             font.subrsBias = 0;
++            console.log('parseCFFTable no subrs (subrs offset is 0)');
+         }
+     }
+ 
+@@ -1469,11 +1474,16 @@ function makeStringIndex(strings) {
+     return t;
+ }
+ 
+-function makeGlobalSubrIndex() {
+-    // Currently we don't use subroutines.
+-    return new table.Record('Global Subr INDEX', [
++function makeGlobalSubrIndex(gsubrs) {
++    const t = new table.Record('Global Subr INDEX', [
+         {name: 'subrs', type: 'INDEX', value: []}
+     ]);
++    if (gsubrs) {
++        for (let i = 0; i < gsubrs.length; i++) {
++            t.subrs.push({name: 'subr_' + i, type: 'LITERAL', value: gsubrs[i]});
++        }
++    }
++    return t;
+ }
+ 
+ function makeCharsets(glyphNames, strings) {
+@@ -1569,18 +1579,44 @@ function makeCharStringsIndex(glyphs, version) {
+ 
+     for (let i = 0; i < glyphs.length; i += 1) {
+         const glyph = glyphs.get(i);
+-        const ops = glyphToOps(glyph, version);
+-        t.charStrings.push({name: glyph.name, type: 'CHARSTRING', value: ops});
++        if (glyph._rawCharstring) {
++            t.charStrings.push({name: glyph.name, type: 'LITERAL', value: glyph._rawCharstring});
++        } else {
++            const ops = glyphToOps(glyph, version);
++            t.charStrings.push({name: glyph.name, type: 'CHARSTRING', value: ops});
++        }
+     }
+ 
+     return t;
+ }
+ 
+-function makePrivateDict(attrs, strings, version) {
+-    const t = new table.Record('Private DICT', [
++function makePrivateDict(attrs, strings, version, localSubrs) {
++    const fields = [
+         {name: 'dict', type: 'DICT', value: {}}
+-    ]);
++    ];
++    if (localSubrs && localSubrs.length > 0) {
++        fields.push({name: 'localSubrsIndex', type: 'RECORD'});
++    }
++    const t = new table.Record('Private DICT', fields);
++
++    if (localSubrs && localSubrs.length > 0) {
++        attrs.subrs = -1; // Dummy offset (different from default 0 to force encoding)
++    }
+     t.dict = makeDict(version > 1 ? PRIVATE_DICT_META_CFF2 : PRIVATE_DICT_META, attrs, strings);
++
++    if (localSubrs && localSubrs.length > 0) {
++        const subrsIndex = new table.Record('Local Subr INDEX', [
++            {name: 'subrs', type: 'INDEX', value: []}
++        ]);
++        for (let i = 0; i < localSubrs.length; i++) {
++            subrsIndex.subrs.push({name: 'subr_' + i, type: 'LITERAL', value: localSubrs[i]});
++        }
++        t.localSubrsIndex = subrsIndex;
++
++        const dictBytes = encode.DICT(t.dict);
++        attrs.subrs = dictBytes.length;
++        t.dict = makeDict(version > 1 ? PRIVATE_DICT_META_CFF2 : PRIVATE_DICT_META, attrs, strings);
++    }
+     return t;
+ }
+ 
+@@ -1641,10 +1677,10 @@ function makeCFFTable(glyphs, options) {
+     t.nameIndex = makeNameIndex([options.postScriptName]);
+     let topDict = makeTopDict(attrs, strings);
+     t.topDictIndex = makeTopDictIndex(topDict);
+-    t.globalSubrIndex = makeGlobalSubrIndex();
++    t.globalSubrIndex = makeGlobalSubrIndex(options.gsubrs);
+     t.charsets = makeCharsets(glyphNames, strings);
+     t.charStringsIndex = makeCharStringsIndex(glyphs, cffVersion);
+-    t.privateDict = makePrivateDict(privateAttrs, strings);
++    t.privateDict = makePrivateDict(privateAttrs, strings, cffVersion, options.subrs);
+ 
+     // Needs to come at the end, to encode all custom strings used in the font.
+     t.stringIndex = makeStringIndex(strings);
+@@ -1659,7 +1695,22 @@ function makeCFFTable(glyphs, options) {
+     // We use the CFF standard encoding; proper encoding will be handled in cmap.
+     attrs.encoding = 0;
+     attrs.charStrings = attrs.charset + t.charsets.sizeOf();
++    console.log('makeCFFTable detail sizes:');
++    console.log('  header:', t.header.sizeOf());
++    console.log('  nameIndex:', t.nameIndex.sizeOf());
++    console.log('  topDictIndex:', t.topDictIndex.sizeOf());
++    console.log('  stringIndex:', t.stringIndex.sizeOf());
++    console.log('  globalSubrIndex:', t.globalSubrIndex.sizeOf());
++    console.log('  charsets:', t.charsets.sizeOf());
++    console.log('  charStringsIndex:', t.charStringsIndex.sizeOf());
++    console.log('  calculated charStrings offset:', attrs.charStrings);
++    console.log('  calculated private offset:', attrs.charStrings + t.charStringsIndex.sizeOf());
++
++    console.log('makeCFFTable t.privateDict.sizeOf():', t.privateDict.sizeOf());
++    console.log('makeCFFTable sizeOf.DICT(t.privateDict.dict):', sizeOf.DICT(t.privateDict.dict));
++    attrs.private[0] = sizeOf.DICT(t.privateDict.dict);
+     attrs.private[1] = attrs.charStrings + t.charStringsIndex.sizeOf();
++    console.log('makeCFFTable updated attrs.private:', attrs.private);
+ 
+     // Recreate the Top DICT INDEX with the correct offsets.
+     topDict = makeTopDict(attrs, strings);
+diff --git a/src/tables/sfnt.mjs b/src/tables/sfnt.mjs
+index 14bc38f..6d78827 100644
+--- a/src/tables/sfnt.mjs
++++ b/src/tables/sfnt.mjs
+@@ -141,13 +141,7 @@ function average(vs) {
+ // Convert the font object to a SFNT data structure.
+ // This structure contains all the necessary tables and metadata to create a binary OTF file.
+ function fontToSfntTable(font) {
+-    const xMins = [];
+-    const yMins = [];
+-    const xMaxs = [];
+-    const yMaxs = [];
+-    const advanceWidths = [];
+-    const leftSideBearings = [];
+-    const rightSideBearings = [];
++    let globals;
+     let firstCharIndex;
+     let lastCharIndex = 0;
+     let ulUnicodeRange1 = 0;
+@@ -155,60 +149,92 @@ function fontToSfntTable(font) {
+     let ulUnicodeRange3 = 0;
+     let ulUnicodeRange4 = 0;
+ 
+-    for (let i = 0; i < font.glyphs.length; i += 1) {
+-        const glyph = font.glyphs.get(i);
+-        const unicode = glyph.unicode | 0;
++    if (font._fastSerialization) {
++        const headTable = font.tables.head || {};
++        const os2Table = font.tables.os2 || {};
++        const hheaTable = font.tables.hhea || {};
++        globals = {
++            xMin: headTable.xMin || 0,
++            yMin: headTable.yMin || 0,
++            xMax: headTable.xMax || 0,
++            yMax: headTable.yMax || 0,
++            advanceWidthMax: hheaTable.advanceWidthMax || 0,
++            advanceWidthAvg: os2Table.xAvgCharWidth || 0,
++            minLeftSideBearing: hheaTable.minLeftSideBearing || 0,
++            maxLeftSideBearing: hheaTable.xMaxExtent || 0,
++            minRightSideBearing: hheaTable.minRightSideBearing || 0
++        };
++        firstCharIndex = os2Table.usFirstCharIndex;
++        lastCharIndex = os2Table.usLastCharIndex;
++        ulUnicodeRange1 = os2Table.ulUnicodeRange1 || 0;
++        ulUnicodeRange2 = os2Table.ulUnicodeRange2 || 0;
++        ulUnicodeRange3 = os2Table.ulUnicodeRange3 || 0;
++        ulUnicodeRange4 = os2Table.ulUnicodeRange4 || 0;
++    } else {
++        const xMins = [];
++        const yMins = [];
++        const xMaxs = [];
++        const yMaxs = [];
++        const advanceWidths = [];
++        const leftSideBearings = [];
++        const rightSideBearings = [];
++        firstCharIndex = undefined;
+ 
+-        if (isNaN(glyph.advanceWidth)) {
+-            throw new Error('Glyph ' + glyph.name + ' (' + i + '): advanceWidth is not a number.');
+-        }
++        for (let i = 0; i < font.glyphs.length; i += 1) {
++            const glyph = font.glyphs.get(i);
++            const unicode = glyph.unicode | 0;
+ 
+-        if (firstCharIndex > unicode || firstCharIndex === undefined) {
+-            // ignore .notdef char
+-            if (unicode > 0) {
+-                firstCharIndex = unicode;
++            if (isNaN(glyph.advanceWidth)) {
++                throw new Error('Glyph ' + glyph.name + ' (' + i + '): advanceWidth is not a number.');
+             }
++
++            if (firstCharIndex > unicode || firstCharIndex === undefined) {
++                // ignore .notdef char
++                if (unicode > 0) {
++                    firstCharIndex = unicode;
++                }
++            }
++
++            if (lastCharIndex < unicode) {
++                lastCharIndex = unicode;
++            }
++
++            const position = os2.getUnicodeRange(unicode);
++            if (position < 32) {
++                ulUnicodeRange1 |= 1 << position;
++            } else if (position < 64) {
++                ulUnicodeRange2 |= 1 << position - 32;
++            } else if (position < 96) {
++                ulUnicodeRange3 |= 1 << position - 64;
++            } else if (position < 123) {
++                ulUnicodeRange4 |= 1 << position - 96;
++            } else {
++                throw new Error('Unicode ranges bits > 123 are reserved for internal usage');
++            }
++            // Skip non-important characters.
++            if (glyph.name === '.notdef') continue;
++            const metrics = glyph.getMetrics();
++            xMins.push(metrics.xMin);
++            yMins.push(metrics.yMin);
++            xMaxs.push(metrics.xMax);
++            yMaxs.push(metrics.yMax);
++            leftSideBearings.push(metrics.leftSideBearing);
++            rightSideBearings.push(metrics.rightSideBearing);
++            advanceWidths.push(glyph.advanceWidth);
+         }
+ 
+-        if (lastCharIndex < unicode) {
+-            lastCharIndex = unicode;
+-        }
+-
+-        const position = os2.getUnicodeRange(unicode);
+-        if (position < 32) {
+-            ulUnicodeRange1 |= 1 << position;
+-        } else if (position < 64) {
+-            ulUnicodeRange2 |= 1 << position - 32;
+-        } else if (position < 96) {
+-            ulUnicodeRange3 |= 1 << position - 64;
+-        } else if (position < 123) {
+-            ulUnicodeRange4 |= 1 << position - 96;
+-        } else {
+-            throw new Error('Unicode ranges bits > 123 are reserved for internal usage');
+-        }
+-        // Skip non-important characters.
+-        if (glyph.name === '.notdef') continue;
+-        const metrics = glyph.getMetrics();
+-        xMins.push(metrics.xMin);
+-        yMins.push(metrics.yMin);
+-        xMaxs.push(metrics.xMax);
+-        yMaxs.push(metrics.yMax);
+-        leftSideBearings.push(metrics.leftSideBearing);
+-        rightSideBearings.push(metrics.rightSideBearing);
+-        advanceWidths.push(glyph.advanceWidth);
++        globals = {
++            xMin: Math.min.apply(null, xMins),
++            yMin: Math.min.apply(null, yMins),
++            xMax: Math.max.apply(null, xMaxs),
++            yMax: Math.max.apply(null, yMaxs),
++            advanceWidthMax: Math.max.apply(null, advanceWidths),
++            advanceWidthAvg: average(advanceWidths),
++            minLeftSideBearing: Math.min.apply(null, leftSideBearings),
++            maxLeftSideBearing: Math.max.apply(null, leftSideBearings),
++            minRightSideBearing: Math.min.apply(null, rightSideBearings)
++        };
+     }
+-
+-    const globals = {
+-        xMin: Math.min.apply(null, xMins),
+-        yMin: Math.min.apply(null, yMins),
+-        xMax: Math.max.apply(null, xMaxs),
+-        yMax: Math.max.apply(null, yMaxs),
+-        advanceWidthMax: Math.max.apply(null, advanceWidths),
+-        advanceWidthAvg: average(advanceWidths),
+-        minLeftSideBearing: Math.min.apply(null, leftSideBearings),
+-        maxLeftSideBearing: Math.max.apply(null, leftSideBearings),
+-        minRightSideBearing: Math.min.apply(null, rightSideBearings)
+-    };
+     globals.ascender = font.ascender;
+     globals.descender = font.descender;
+ 
+@@ -346,7 +372,9 @@ function fontToSfntTable(font) {
+         postScriptName: postScriptName,
+         unitsPerEm: font.unitsPerEm,
+         fontBBox: [0, globals.yMin, globals.ascender, globals.advanceWidthMax],
+-        topDict: font.tables.cff && font.tables.cff.topDict || {}
++        topDict: font.tables.cff && font.tables.cff.topDict || {},
++        gsubrs: font.gsubrs,
++        subrs: font.subrs
+     });
+ 
+     const metaTable = (font.metas && Object.keys(font.metas).length > 0) ? meta.make(font.metas) : undefined;
+diff --git a/src/types.mjs b/src/types.mjs
+index 6c1b241..aa165c5 100644
+--- a/src/types.mjs
++++ b/src/types.mjs
+@@ -726,45 +726,82 @@ encode.VARDELTAS = function(deltas) {
+  * @returns {Array}
+  */
+ encode.INDEX = function(l) {
+-    //var offset, offsets, offsetEncoder, encodedOffsets, encodedOffset, data,
+-    //    i, v;
+-    // Because we have to know which data type to use to encode the offsets,
+-    // we have to go through the values twice: once to encode the data and
+-    // calculate the offsets, then again to encode the offsets using the fitting data type.
+-    let offset = 1; // First offset is always 1.
+-    const offsets = [offset];
+-    const data = [];
+-    for (let i = 0; i < l.length; i += 1) {
+-        const v = encode.OBJECT(l[i]);
+-        Array.prototype.push.apply(data, v);
+-        offset += v.length;
+-        offsets.push(offset);
+-    }
+-
+-    if (data.length === 0) {
++    if (l.length === 0) {
+         return [0, 0];
+     }
+ 
+-    const encodedOffsets = [];
+-    const offSize = (1 + Math.floor(Math.log(offset) / Math.log(2)) / 8) | 0;
+-    const offsetEncoder = [undefined, encode.BYTE, encode.USHORT, encode.UINT24, encode.ULONG][offSize];
+-    for (let i = 0; i < offsets.length; i += 1) {
+-        const encodedOffset = offsetEncoder(offsets[i]);
+-        Array.prototype.push.apply(encodedOffsets, encodedOffset);
++    let offset = 1; // First offset is always 1.
++    const offsets = new Array(l.length + 1);
++    offsets[0] = offset;
++    const encodedObjects = new Array(l.length);
++    for (let i = 0; i < l.length; i += 1) {
++        const v = encode.OBJECT(l[i]);
++        encodedObjects[i] = v;
++        offset += v.length;
++        offsets[i + 1] = offset;
+     }
+ 
+-    return Array.prototype.concat(encode.Card16(l.length),
+-        encode.OffSize(offSize),
+-        encodedOffsets,
+-        data);
++    let offSize;
++    if (offset < 256) {
++        offSize = 1;
++    } else if (offset < 65536) {
++        offSize = 2;
++    } else if (offset < 16777216) {
++        offSize = 3;
++    } else {
++        offSize = 4;
++    }
++
++    const offsetEncoder = [undefined, encode.BYTE, encode.USHORT, encode.UINT24, encode.ULONG][offSize];
++
++    const totalSize = 3 + (l.length + 1) * offSize + (offset - 1);
++    const result = new Array(totalSize);
++
++    const countBytes = encode.Card16(l.length);
++    result[0] = countBytes[0];
++    result[1] = countBytes[1];
++
++    result[2] = offSize;
++
++    let idx = 3;
++    for (let i = 0; i < offsets.length; i += 1) {
++        const encodedOffset = offsetEncoder(offsets[i]);
++        for (let j = 0; j < offSize; j++) {
++            result[idx++] = encodedOffset[j];
++        }
++    }
++
++    for (let i = 0; i < l.length; i += 1) {
++        const val = encodedObjects[i];
++        const len = val.length;
++        for (let k = 0; k < len; k++) {
++            result[idx++] = val[k];
++        }
++    }
++
++    return result;
+ };
+ 
+-/**
+- * @param {Array}
+- * @returns {number}
+- */
+-sizeOf.INDEX = function(v) {
+-    return encode.INDEX(v).length;
++sizeOf.INDEX = function(l) {
++    if (l.length === 0) {
++        return 2;
++    }
++    let totalDataSize = 0;
++    for (let i = 0; i < l.length; i += 1) {
++        totalDataSize += sizeOf.OBJECT(l[i]);
++    }
++    const lastOffset = totalDataSize + 1;
++    let offSize;
++    if (lastOffset < 256) {
++        offSize = 1;
++    } else if (lastOffset < 65536) {
++        offSize = 2;
++    } else if (lastOffset < 16777216) {
++        offSize = 3;
++    } else {
++        offSize = 4;
++    }
++    return 3 + (l.length + 1) * offSize + totalDataSize;
+ };
+ 
+ /**
+
+From 935fa34dc7542ebd4761b1015c8521c79d59e493 Mon Sep 17 00:00:00 2001
+From: Paul Irish <commits@paul.irish>
+Date: Fri, 29 May 2026 07:12:37 -0700
+Subject: [PATCH] font: fallback getenglishname at key level
+
+---
+ src/font.mjs | 5 ++++-
+ 1 file changed, 4 insertions(+), 1 deletion(-)
+
+diff --git a/src/font.mjs b/src/font.mjs
+index e33ea05..b7aa66d 100644
+--- a/src/font.mjs
++++ b/src/font.mjs
+@@ -542,7 +542,10 @@ Font.prototype.drawMetrics = function(ctx, text, x, y, fontSize, options) {
+  * @return {string}
+  */
+ Font.prototype.getEnglishName = function(name) {
+-    const translations = (this.names.unicode || this.names.macintosh || this.names.windows)[name];
++    const translations =
++        (this.names.unicode && this.names.unicode[name]) ||
++        (this.names.macintosh && this.names.macintosh[name]) ||
++        (this.names.windows && this.names.windows[name]);
+     if (translations) {
+         return translations.en;
+     }
+
+From 873908012ec7e85173d750495815760aee4b86ba Mon Sep 17 00:00:00 2001
+From: Paul Irish <commits@paul.irish>
+Date: Tue, 9 Jun 2026 13:03:25 -0700
+Subject: [PATCH] remove debugging console logs
+
+---
+ src/tables/cff.mjs | 18 ------------------
+ 1 file changed, 18 deletions(-)
+
+diff --git a/src/tables/cff.mjs b/src/tables/cff.mjs
+index 3c36a77..9e75c37 100755
+--- a/src/tables/cff.mjs
++++ b/src/tables/cff.mjs
+@@ -1302,8 +1302,6 @@ function parseCFFTable(data, start, font, opt) {
+     if (header.formatMajor < 2) {
+         const privateDictOffset = start + topDict.private[1];
+         const privateDict = parseCFFPrivateDict(data, privateDictOffset, topDict.private[0], stringIndex.objects, header.formatMajor);
+-        console.log('parseCFFTable topDict.private:', topDict.private, 'privateDictOffset:', privateDictOffset);
+-        console.log('parseCFFTable privateDict:', privateDict);
+         font.defaultWidthX = privateDict.defaultWidthX;
+         font.nominalWidthX = privateDict.nominalWidthX;
+ 
+@@ -1312,11 +1310,9 @@ function parseCFFTable(data, start, font, opt) {
+             const subrIndex = parseCFFIndex(data, subrOffset);
+             font.subrs = subrIndex.objects;
+             font.subrsBias = calcCFFSubroutineBias(font.subrs);
+-            console.log('parseCFFTable subrs offset:', privateDict.subrs, 'subrOffset:', subrOffset, 'count:', font.subrs.length);
+         } else {
+             font.subrs = [];
+             font.subrsBias = 0;
+-            console.log('parseCFFTable no subrs (subrs offset is 0)');
+         }
+     }
+ 
+@@ -1695,22 +1691,8 @@ function makeCFFTable(glyphs, options) {
+     // We use the CFF standard encoding; proper encoding will be handled in cmap.
+     attrs.encoding = 0;
+     attrs.charStrings = attrs.charset + t.charsets.sizeOf();
+-    console.log('makeCFFTable detail sizes:');
+-    console.log('  header:', t.header.sizeOf());
+-    console.log('  nameIndex:', t.nameIndex.sizeOf());
+-    console.log('  topDictIndex:', t.topDictIndex.sizeOf());
+-    console.log('  stringIndex:', t.stringIndex.sizeOf());
+-    console.log('  globalSubrIndex:', t.globalSubrIndex.sizeOf());
+-    console.log('  charsets:', t.charsets.sizeOf());
+-    console.log('  charStringsIndex:', t.charStringsIndex.sizeOf());
+-    console.log('  calculated charStrings offset:', attrs.charStrings);
+-    console.log('  calculated private offset:', attrs.charStrings + t.charStringsIndex.sizeOf());
+-
+-    console.log('makeCFFTable t.privateDict.sizeOf():', t.privateDict.sizeOf());
+-    console.log('makeCFFTable sizeOf.DICT(t.privateDict.dict):', sizeOf.DICT(t.privateDict.dict));
+     attrs.private[0] = sizeOf.DICT(t.privateDict.dict);
+     attrs.private[1] = attrs.charStrings + t.charStringsIndex.sizeOf();
+-    console.log('makeCFFTable updated attrs.private:', attrs.private);
+ 
+     // Recreate the Top DICT INDEX with the correct offsets.
+     topDict = makeTopDict(attrs, strings);
+
+From 5b2e494ab610d70ea98589a0b255ed3215f5bfa3 Mon Sep 17 00:00:00 2001
+From: Paul Irish <commits@paul.irish>
+Date: Wed, 8 Jul 2026 15:02:16 -0700
+Subject: [PATCH] feat: skip unsupported cmap subtable formats during selection
+ in parseCmapTable
+
+---
+ src/tables/cmap.mjs | 28 ++++++++++++++++------------
+ 1 file changed, 16 insertions(+), 12 deletions(-)
+
+diff --git a/src/tables/cmap.mjs b/src/tables/cmap.mjs
+index 314faf0..0ec5ee7 100644
+--- a/src/tables/cmap.mjs
++++ b/src/tables/cmap.mjs
+@@ -176,20 +176,24 @@ function parseCmapTable(data, start) {
+     const platform0Encodings = [0,1,2,3,4,6];
+     const platform3Encodings = [0,1,10];
+     for (let i = cmap.numTables - 1; i >= 0; i -= 1) {
+-        platformId = parse.getUShort(data, start + 4 + (i * 8));
+-        encodingId = parse.getUShort(data, start + 4 + (i * 8) + 2);
+-        if ((platformId === 3 && platform3Encodings.includes(encodingId)) ||
+-            (platformId === 0 && platform0Encodings.includes(encodingId)) ||
+-            (platformId === 1 && encodingId === 0) // MacOS <= 9
++        const pId = parse.getUShort(data, start + 4 + (i * 8));
++        const eId = parse.getUShort(data, start + 4 + (i * 8) + 2);
++        if ((pId === 3 && platform3Encodings.includes(eId)) ||
++            (pId === 0 && platform0Encodings.includes(eId)) ||
++            (pId === 1 && eId === 0) // MacOS <= 9
+         ) {
+-            // only use the first supported table
+-            if (offset > 0) continue;
+-            offset = parse.getULong(data, start + 4 + (i * 8) + 4);
+-            // allow for early break
+-            if (format14Parser) {
+-                break;
++            const tempOffset = parse.getULong(data, start + 4 + (i * 8) + 4);
++            const format = parse.getUShort(data, start + tempOffset);
++            if (format === 0 || format === 4 || format === 12 || format === 13) {
++                if (offset > 0) continue;
++                offset = tempOffset;
++                platformId = pId;
++                encodingId = eId;
++                if (format14Parser) {
++                    break;
++                }
+             }
+-        } else if (platformId === 0 && encodingId === 5) {
++        } else if (pId === 0 && eId === 5) {
+             format14offset = parse.getULong(data, start + 4 + (i * 8) + 4);
+             format14Parser = new parse.Parser(data, start + format14offset);
+             if (format14Parser.parseUShort() !== 14) {
+
+From 661a096ddaae15b39656136ff3199af499eb6b17 Mon Sep 17 00:00:00 2001
+From: Paul Irish <commits@paul.irish>
+Date: Thu, 27 Aug 2026 14:54:46 -0700
+Subject: [PATCH] fix: correct 16.16 fixed-point parsing division and range
+ bound
+
+---
+ src/parse.mjs       | 4 +---
+ src/types.mjs       | 2 +-
+ test/types.spec.mjs | 2 +-
+ 3 files changed, 3 insertions(+), 5 deletions(-)
+
+diff --git a/src/parse.mjs b/src/parse.mjs
+index 057a5f3..94a6c24 100644
+--- a/src/parse.mjs
++++ b/src/parse.mjs
+@@ -39,9 +39,7 @@ function getLong(dataView, offset) {
+ // Retrieve a 32-bit signed fixed-point number (16.16) from the DataView.
+ // The value is stored in big endian.
+ function getFixed(dataView, offset) {
+-    const decimal = dataView.getInt16(offset, false);
+-    const fraction = dataView.getUint16(offset + 2, false);
+-    return decimal + fraction / 65535;
++    return dataView.getInt32(offset, false) / 65536;
+ }
+ 
+ // Retrieve a 4-character tag from the DataView.
+diff --git a/src/types.mjs b/src/types.mjs
+index aa165c5..e2990a0 100644
+--- a/src/types.mjs
++++ b/src/types.mjs
+@@ -7,7 +7,7 @@ const LIMIT16 = 32768; // The limit at which a 16-bit number switches signs == 2
+ const LIMIT32 = 2147483648; // The limit at which a 32-bit number switches signs == 2 ^ 31
+ 
+ const MIN_16_16 = -(1 << 15); // lower limit for floats in 16.16 representation
+-const MAX_16_16 = (1 << 15) - 1 + (1 / (1 << 16)); // upper limit for floats in 16.16 representation
++const MAX_16_16 = 0x7fffffff / 65536; // upper limit for floats in 16.16 representation
+ 
+ /**
+  * @exports opentype.decode
+diff --git a/test/types.spec.mjs b/test/types.spec.mjs
+index 7027e3f..19849ac 100644
+--- a/test/types.spec.mjs
++++ b/test/types.spec.mjs
+@@ -62,7 +62,7 @@ describe('types.mjs', function() {
+ 
+     it('handles the range guard for FLOAT (16.16) representation', function() {
+         const MIN_16_16 = -(1 << 15);
+-        const MAX_16_16 = (1 << 15) - 1 + (1 / (1 << 16));
++        const MAX_16_16 = 0x7fffffff / 65536;
+         const error = /outside the range/;
+         assert.doesNotThrow(function() {encode.FLOAT(MIN_16_16);}, error);
+         assert.doesNotThrow(function() {encode.FLOAT(MAX_16_16);}, error);
