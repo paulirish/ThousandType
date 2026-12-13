@@ -13,5 +13,7 @@ This project enforces strict development practices to maintain code quality and 
   * When a task is completed, check it off (`- [x]`).
   * If new bugs are discovered, document them as new open tasks in the plan.
 
+## OpenType.js Submodule Workflow
+* If opentype.js changes are needed, read the [Maintainer Notes: Vendored `opentype.js`](README.md#maintainer-notes-vendored-opentypejs) section in `README.md` for the patching and build workflow.
 
 FYI OpenType Specs are available in spec_docs/
