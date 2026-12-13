@@ -6,6 +6,7 @@ test-results
 *.log
 extension/dist
 /dist
+/patched/
 extension-corp/
 .env
 .env.*
