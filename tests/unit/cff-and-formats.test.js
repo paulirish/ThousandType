@@ -2,8 +2,8 @@ const test = require('node:test');
 const assert = require('node:assert/strict');
 const opentype = require('opentype.js');
 const wawoff2 = require('wawoff2');
-const DigitGrouper = require('../../digitgrouper.js');
-const WriterUtils = require('../../writer-utils.js');
+const DigitGrouper = require('../../src/digitgrouper.js');
+const SFNT = require('../../src/sfnt.js');
 const { readFontBuffer, makeSyntheticFont } = require('./helpers/font-fixtures.js');
 
 test('CFF OTF font (sample.otf) retains CFF outlines, FontBBox, and hhea/post metrics', () => {
@@ -94,7 +94,7 @@ test('ensureCffGlyphNames handles font with undefined glyphNames without crashin
 test('WOFF1 font (FiraSansMedium.woff) patches into valid CFF font with grouping GSUB', () => {
     const raw = readFontBuffer('test_fonts/FiraSansMedium.woff');
     const patched = DigitGrouper.patchFont(raw);
-    const parsed = WriterUtils.parseSfntDirectory(patched);
+    const parsed = SFNT.parseDirectory(patched);
     assert.ok(parsed);
     const font = opentype.parse(patched);
     assert.equal(font.outlinesFormat, 'cff');

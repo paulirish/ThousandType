@@ -16,7 +16,7 @@ DigitGrouper.js is a library for dynamically augmenting fonts with digit groupin
 ### TTF / OTF (Synchronous)
 
 ```javascript
-const { patchFont } = require('./digitgrouper.js');
+const { patchFont } = require('./src/digitgrouper.js');
 const fs = require('fs');
 
 const buffer = fs.readFileSync('font.ttf').buffer;
@@ -29,7 +29,7 @@ fs.writeFileSync('font_patched.ttf', Buffer.from(patchedBuffer));
 WOFF2 support requires `wawoff2` (which uses WebAssembly compiled from C++). Use `patchFontAsync` to handle WOFF2 fonts:
 
 ```javascript
-const { patchFontAsync } = require('./digitgrouper.js');
+const { patchFontAsync } = require('./src/digitgrouper.js');
 const fs = require('fs');
 
 async function main() {

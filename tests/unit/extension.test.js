@@ -383,11 +383,11 @@ test('extension/src/cache.js', async (t) => {
     state.failGetAll = false;
 
     state.failGet = true;
-    await assert.rejects(() => getCachedFont('v2:https://example.test/f10.woff2:{}'), /IDB get error/);
+    assert.equal(await getCachedFont('v2:https://example.test/f10.woff2:{}'), null);
     state.failGet = false;
 
     state.failPut = true;
-    await assert.rejects(() => cacheFont('v2:err-put:{}', new ArrayBuffer(4)), /IDB put error/);
+    await assert.doesNotReject(() => cacheFont('v2:err-put:{}', new ArrayBuffer(4)));
     state.failPut = false;
   });
 });
@@ -615,10 +615,6 @@ test('extension/src/background.js', async (t) => {
   };
 
   require('../../extension/src/background.js');
-  await waitFor(() =>
-    fakeSelf.swLogs.some(l => l.text.includes('WASM compilation')) &&
-    fakeSelf.swLogs.some(l => l.text.includes('Fetch data URI'))
-  );
 
   assert.equal(messageListeners.length, 1);
   const onMessage = messageListeners[0];

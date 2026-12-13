@@ -1,7 +1,7 @@
 const fs = require('fs');
 const path = require('path');
 const { performance } = require('perf_hooks');
-const DigitGrouper = require('../digitgrouper.js');
+const DigitGrouper = require('../src/digitgrouper.js');
 
 const FONTS = [
     { name: 'Roboto Black (TTF)', path: 'test_fonts/srcfonts/Roboto-Black.ttf', async: false },

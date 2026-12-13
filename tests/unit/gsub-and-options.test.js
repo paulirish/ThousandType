@@ -1,7 +1,7 @@
 const test = require('node:test');
 const assert = require('node:assert/strict');
 const opentype = require('opentype.js');
-const DigitGrouper = require('../../digitgrouper.js');
+const DigitGrouper = require('../../src/digitgrouper.js');
 const { readFontBuffer, makeSyntheticFont } = require('./helpers/font-fixtures.js');
 const { formatShaped } = require('./helpers/shaper.js');
 
