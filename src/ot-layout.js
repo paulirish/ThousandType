@@ -155,6 +155,14 @@ function buildGSUBLookupType1(rules, glyphMap) {
             mappings.push({ inputId, outputId });
         }
     }
+    if (mappings.length === 0) {
+        return {
+            lookupType: 1,
+            lookupFlag: 0,
+            subtables: [{ substFormat: 1, coverage: { format: 1, glyphs: [] }, deltaGlyphId: 0 }]
+        };
+    }
+
     mappings.sort((a, b) => a.inputId - b.inputId);
 
     const firstDelta = (mappings[0].outputId - mappings[0].inputId + 65536) % 65536;
