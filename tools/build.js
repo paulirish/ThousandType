@@ -33,13 +33,13 @@ async function build() {
 
     await esbuild.build({
       entryPoints: [
-        path.resolve(__dirname, 'src/background.js'),
-        path.resolve(__dirname, 'src/content.js'),
-        path.resolve(__dirname, 'src/inject.js')
+        path.resolve(__dirname, '../extension/src/background.js'),
+        path.resolve(__dirname, '../extension/src/content.js'),
+        path.resolve(__dirname, '../extension/src/inject.js')
       ],
       bundle: true,
       external: ['fs', 'path'],
-      outdir: path.resolve(__dirname, 'dist'),
+      outdir: path.resolve(__dirname, '../extension/dist'),
       platform: 'browser',
       target: ['chrome111'], // MV3 main world support
       format: 'iife', // Safe for extension contexts
@@ -49,7 +49,7 @@ async function build() {
     console.log('Build succeeded!');
 
     // Post-build patch for CSP compliance (wawoff2 Emscripten unsafe-eval fix)
-    const bgPath = path.resolve(__dirname, 'dist/background.js');
+    const bgPath = path.resolve(__dirname, '../extension/dist/background.js');
     let bgContent = fs.readFileSync(bgPath, 'utf8');
     
     const target = `      function createNamedFunction(name, body) {
@@ -171,7 +171,7 @@ async function build() {
       fs.mkdirSync(path.join(destDir, 'dist'), { recursive: true });
 
       // Read and modify manifest.json
-      const manifestPath = path.resolve(__dirname, 'manifest.json');
+      const manifestPath = path.resolve(__dirname, '../extension/manifest.json');
       const manifest = JSON.parse(fs.readFileSync(manifestPath, 'utf8'));
       manifest.name = `${manifest.name} (Corp)`;
       manifest.key = corpKey;
@@ -180,7 +180,7 @@ async function build() {
       console.log('Corporate manifest.json generated.');
 
       // Copy dist files
-      const distSrcDir = path.resolve(__dirname, 'dist');
+      const distSrcDir = path.resolve(__dirname, '../extension/dist');
       const files = fs.readdirSync(distSrcDir);
       for (const file of files) {
         const srcFile = path.join(distSrcDir, file);

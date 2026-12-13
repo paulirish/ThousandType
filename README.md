@@ -50,7 +50,7 @@ Because WOFF2 decompression uses WebAssembly (`wawoff2`), environments with stri
   }
 ```
 
-In the Chrome Extension build script (`extension/build.js`), the Emscripten bindings are post-processed to work cleanly in Service Workers.
+In the build script (`tools/build.js`), the Emscripten bindings are post-processed to work cleanly in Service Workers.
 
 ## Testing
 

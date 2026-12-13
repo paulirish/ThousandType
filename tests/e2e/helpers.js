@@ -3,7 +3,7 @@ const path = require('path');
 const { test: base, expect } = require('@playwright/test');
 
 const DEFAULT_OPEN_FONTS = [
-  { name: 'sample (Default)', path: 'sample.otf' },
+  { name: 'sample (Default)', path: 'test_fonts/sample.otf' },
   { name: 'Roboto Regular', path: 'test_fonts/Roboto-Regular.ttf' },
   { name: 'Roboto Regular (WOFF2)', path: 'test_fonts/Roboto-Regular.woff2' },
   { name: 'Roboto Variable Subset (WOFF2)', path: 'test_fonts/roboto-subset.woff2' },

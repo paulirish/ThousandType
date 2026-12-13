@@ -8,7 +8,7 @@ This project enforces strict development practices to maintain code quality and 
 * **Skipped Tests**: If a bug is too complex to resolve immediately but needs to be documented, write the reproducing test and mark it as **skipped** (`test.skip` or `it.skip`), but do not leave it uncommitted.
 
 ## Roadmapping & Planning
-* **Keep PLAN.md Updated**: Agents must update [PLAN.md](file:///Users/paulirish/code/ThousandType/PLAN.md) regularly:
+* **Keep PLAN.md Updated**: Agents must update [PLAN.md](PLAN.md) regularly:
   * When starting a new task or bug fix, ensure it is documented under the active phase.
   * When a task is completed, check it off (`- [x]`).
   * If new bugs are discovered, document them as new open tasks in the plan.

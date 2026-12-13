@@ -7,7 +7,7 @@ const SFNT = require('../../src/sfnt.js');
 const { readFontBuffer, makeSyntheticFont } = require('./helpers/font-fixtures.js');
 
 test('CFF OTF font (sample.otf) retains CFF outlines, FontBBox, and hhea/post metrics', () => {
-    const raw = readFontBuffer('sample.otf');
+    const raw = readFontBuffer('test_fonts/sample.otf');
     const origFont = opentype.parse(raw);
     assert.equal(origFont.outlinesFormat, 'cff');
 
