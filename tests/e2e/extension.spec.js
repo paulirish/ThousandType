@@ -1,6 +1,7 @@
 const { test, expect } = require('@playwright/test');
 const path = require('path');
 const { chromium } = require('@playwright/test');
+const { hasFixture, DEFAULT_OPEN_FONTS } = require('./helpers.js');
 
 const pathToExtension = path.resolve(__dirname, '../../extension');
 
@@ -18,6 +19,15 @@ test.describe('ThousandType Chrome Extension', () => {
         '--disable-setuid-sandbox'
       ]
     });
+    if (!hasFixture('test_fonts/fonts.json')) {
+      await context.route('**/test_fonts/fonts.json', route =>
+        route.fulfill({
+          status: 200,
+          contentType: 'application/json',
+          body: JSON.stringify(DEFAULT_OPEN_FONTS)
+        })
+      );
+    }
     context.on('serviceworker', worker => {
       worker.on('console', msg => console.log('SW BROWSER:', msg.text()));
     });
@@ -52,7 +62,7 @@ test.describe('ThousandType Chrome Extension', () => {
   });
 
   test('should patch programmatic FontFace loads', async () => {
-    const fontPath = encodeURIComponent('test_fonts/srcfonts/Roboto-Black.ttf');
+    const fontPath = encodeURIComponent('test_fonts/Roboto-Regular.ttf');
     // Load with patch=0 so the page itself DOES NOT patch it.
     // The extension must intercept and patch it.
     await page.goto(`http://localhost:3001/test-harness.html?font=${fontPath}&patch=0`);
