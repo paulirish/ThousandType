@@ -120,7 +120,10 @@ test('Supplemental compatibility: Roboto-Black.ttf preserves hinting and outline
     }
     assert.ok(gsub.features.find(f => f.tag === 'calt'));
     assert.ok(gsub.features.find(f => f.tag === 'dgsp'));
-    assert.equal(await formatShaped(patchedBuf, '123456789', ['-calt', '+dgsp']), '123 456 789');
+    assert.equal(
+        await formatShaped(patchedBuf, '123456789', ['-calt', '+dgsp'], { origGlyphCount: origFont.glyphs.length }),
+        '123 456 789'
+    );
 });
 
 test('Supplemental compatibility: DroidSansMono.ttf and SF-Mono-Regular.otf (monospace GPOS & terminal)', async (t) => {
@@ -149,6 +152,7 @@ test('Supplemental compatibility: DroidSansMono.ttf and SF-Mono-Regular.otf (mon
         const sep3Under = getGlyphByName(patchedFont, 'thsp.sep3_underscore');
         assert.equal(sep3.advanceWidth, 0);
         assert.equal(sep3Under.advanceWidth, 0);
+        assert.equal(sep3Under.numberOfContours, -1); // triggers lazy glyf parse populating isComposite/components
         assert.equal(sep3Under.isComposite, true);
         assert.equal(sep3Under.components[0].glyphIndex, droidFont.charToGlyphIndex('_'));
 
