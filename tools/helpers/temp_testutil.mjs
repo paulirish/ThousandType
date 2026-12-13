@@ -1,4 +1,4 @@
-import { unhex as realUnhex, unhexArray as realUnhexArray } from '../submodules/opentype.js/test/testutil.mjs';
+import { unhex as realUnhex, unhexArray as realUnhexArray } from '../../submodules/opentype.js/test/testutil.mjs';
 
 export let lastUnhexStr = null;
 export let lastUnhexArrayStr = null;

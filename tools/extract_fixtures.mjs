@@ -1,8 +1,8 @@
 import fs from 'fs';
 import path from 'path';
 import { fileURLToPath } from 'url';
-import { capturedAssertions } from './mock_assert.mjs';
-import { unhexCalls } from './temp_testutil.mjs';
+import { capturedAssertions } from './helpers/mock_assert.mjs';
+import { unhexCalls } from './helpers/temp_testutil.mjs';
 
 const __filename = fileURLToPath(import.meta.url);
 const __dirname = path.dirname(__filename);
@@ -133,9 +133,9 @@ async function extractFromFile(specRelativePath, tableTag) {
     let content = fs.readFileSync(fullPath, 'utf8');
 
     // Rewrite imports
-    content = content.replace(/import\s+assert\s+from\s+['"]assert['"];/g, `import assert from './mock_assert.mjs';`);
-    content = content.replace(/import\s+\{\s*unhex\s*,\s*unhexArray\s*\}\s+from\s+['"]\.\.\/testutil\.mjs['"];/g, `import { unhex, unhexArray } from './temp_testutil.mjs';`);
-    content = content.replace(/import\s+\{\s*unhex\s*\}\s+from\s+['"]\.\.\/testutil\.mjs['"];/g, `import { unhex } from './temp_testutil.mjs';`);
+    content = content.replace(/import\s+assert\s+from\s+['"]assert['"];/g, `import assert from './helpers/mock_assert.mjs';`);
+    content = content.replace(/import\s+\{\s*unhex\s*,\s*unhexArray\s*\}\s+from\s+['"]\.\.\/testutil\.mjs['"];/g, `import { unhex, unhexArray } from './helpers/temp_testutil.mjs';`);
+    content = content.replace(/import\s+\{\s*unhex\s*\}\s+from\s+['"]\.\.\/testutil\.mjs['"];/g, `import { unhex } from './helpers/temp_testutil.mjs';`);
 
     // Rewrite source table import to use workspace submodule path
     content = content.replace(/from\s+['"]\.\.\/\.\.\/src\/tables\/(gsub|gpos|gdef)\.mjs['"]/g, `from '../submodules/opentype.js/src/tables/$1.mjs'`);
@@ -195,8 +195,8 @@ async function main() {
     await extractFromFile('submodules/opentype.js/test/tables/gpos.spec.mjs', 'gpos');
     await extractFromFile('submodules/opentype.js/test/tables/gdef.spec.mjs', 'gdef');
 
-    // Save all extracted fixtures to tests/fixtures/layout_test_fixtures.json
-    const fixturesDir = path.join(workspaceRoot, 'tests/fixtures');
+    // Save all extracted fixtures to tests/unit/fixtures/layout_test_fixtures.json
+    const fixturesDir = path.join(workspaceRoot, 'tests/unit/fixtures');
     if (!fs.existsSync(fixturesDir)) {
         fs.mkdirSync(fixturesDir, { recursive: true });
     }
