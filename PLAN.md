@@ -99,3 +99,12 @@ This document tracks planned improvements, roadmap phases, and known bugs.
   - Resolve silent outline rendering failure on corporate pages (caused by browser out-of-bounds crashes when searching for variation data of newly added glyph indices).
   - Patch the `gvar` table to update `glyphCount`, append empty offsets, and align `sharedTuplesOffset` and `glyphVariationDataArrayOffset`.
   - Strip variable metrics tables (`HVAR`, `MVAR`, `VVAR`) to prevent layout-level metrics crashes.
+
+## Phase 6: Test Suite Fortification & Simplification Prep
+- [x] Fix double-reversed backtrack order in YYYYMMDD date avoidance (`makeAvoidRuleLTR` in `digitgrouper.js`), caught by HarfBuzz shaping tests.
+- [x] Add real OpenType shaping tests via `harfbuzzjs` across proportional TTF/CFF/WOFF1/WOFF2/Variable, monospace GPOS, and terminal GSUB modes.
+- [x] Add open-font & synthetic monospace test coverage while preserving all Mac/proprietary compatibility tests.
+- [x] Close coverage gaps (`monospace.js`, `gvar` long offsets, GSUB v1.1, no-GSUB/no-GPOS TTFs, `writer-utils.js`, corrupt WOFF2, clashing features, and `extension/src/*`).
+- [x] Consolidate unit tests & shared SFNT helpers and speed up runtime.
+- [x] Fix Playwright E2E harness and specs on clean checkouts while preserving Mac/srcfonts E2E specs.
+

@@ -6,6 +6,7 @@
   "scripts": {
     "build:extension": "node extension/build.js",
     "test": "node --test tests/unit/*.test.js",
+    "test:coverage": "node --test --experimental-test-coverage --test-coverage-exclude='tests/**' --test-coverage-exclude='third_party/**' tests/unit/*.test.js",
     "test:playwright": "pnpm run build:extension && playwright test",
     "benchmark": "node tools/benchmark.js",
     "opentype:diff-upstream": "node tools/diff-opentype.js",
@@ -30,6 +31,7 @@
   },
   "devDependencies": {
     "@playwright/test": "^1.60.0",
-    "esbuild": "^0.28.0"
+    "esbuild": "^0.28.0",
+    "harfbuzzjs": "^1.6.4"
   }
 }

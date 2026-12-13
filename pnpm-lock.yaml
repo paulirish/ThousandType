@@ -21,6 +21,9 @@ importers:
       esbuild:
         specifier: ^0.28.0
         version: 0.28.0
+      harfbuzzjs:
+        specifier: ^1.6.4
+        version: 1.6.4
 
 packages:
 
@@ -198,6 +201,9 @@ packages:
     engines: {node: ^8.16.0 || ^10.6.0 || >=11.0.0}
     os: [darwin]
 
+  harfbuzzjs@1.6.4:
+    resolution: {integrity: sha512-T/PyfhVt1gGR2Tkf5KJUj1DQFkVBXHw552lS1iLEEDhV1Lukb3eq1pk2ov85kgbT2YUiZtJBTak9w+M7YgzUEQ==}
+
   playwright-core@1.60.0:
     resolution: {integrity: sha512-9bW6zvX/m0lEbgTKJ6YppOKx8H3VOPBMOCFh2irXFOT4BbHgrx5hPjwJYLT40Lu+4qtD36qKc/Hn56StUW57IA==}
     engines: {node: '>=18'}
@@ -329,6 +335,8 @@ snapshots:
 
   fsevents@2.3.2:
     optional: true
+
+  harfbuzzjs@1.6.4: {}
 
   playwright-core@1.60.0: {}
 
