@@ -1,4 +1,4 @@
-const WriterUtils = require('../writer-utils.js');
+const SFNT = require('../src/sfnt.js');
 const crypto = require('crypto');
 
 function oldCalcChecksum(data) {
@@ -32,10 +32,10 @@ const dataUnaligned = crypto.randomBytes(1003);
 
 console.log('--- Benchmarking 1MB Data (500 iterations) ---');
 benchmark(oldCalcChecksum, data1MB, 50); // Warmup
-benchmark(WriterUtils.calcChecksum, data1MB, 50); // Warmup
+benchmark(SFNT.calcChecksum, data1MB, 50); // Warmup
 
 const old1MB = benchmark(oldCalcChecksum, data1MB, 500);
-const new1MB = benchmark(WriterUtils.calcChecksum, data1MB, 500);
+const new1MB = benchmark(SFNT.calcChecksum, data1MB, 500);
 
 console.log(`Old Implementation: ${old1MB.durationMs.toFixed(2)}ms`);
 console.log(`New Implementation: ${new1MB.durationMs.toFixed(2)}ms`);
@@ -47,7 +47,7 @@ if (old1MB.checksum !== new1MB.checksum) {
 
 console.log('\n--- Benchmarking 1003 Bytes (10000 iterations) ---');
 const oldUn = benchmark(oldCalcChecksum, dataUnaligned, 10000);
-const newUn = benchmark(WriterUtils.calcChecksum, dataUnaligned, 10000);
+const newUn = benchmark(SFNT.calcChecksum, dataUnaligned, 10000);
 
 console.log(`Old Implementation: ${oldUn.durationMs.toFixed(2)}ms`);
 console.log(`New Implementation: ${newUn.durationMs.toFixed(2)}ms`);
@@ -62,7 +62,7 @@ console.log('\n--- Correctness check for various lengths ---');
 for (let len = 0; len < 10; len++) {
     const data = crypto.randomBytes(len);
     const c1 = oldCalcChecksum(data);
-    const c2 = WriterUtils.calcChecksum(data);
+    const c2 = SFNT.calcChecksum(data);
     if (c1 !== c2) {
         console.error(`Length ${len} mismatch: ${c1} vs ${c2}`);
     } else {

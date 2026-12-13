@@ -1,47 +1,48 @@
 const test = require('node:test');
 const assert = require('node:assert/strict');
-const WriterUtils = require('../../writer-utils.js');
+const SFNT = require('../../src/sfnt.js');
+const OTLayout = require('../../src/ot-layout.js');
 
-test('WriterUtils.calcChecksum', async (t) => {
+test('SFNT.calcChecksum', async (t) => {
     await t.test('calculates correct checksum for 4-byte aligned data', () => {
         const data = new Uint8Array([0x01, 0x02, 0x03, 0x04]);
-        assert.equal(WriterUtils.calcChecksum(data), 0x01020304 >>> 0);
+        assert.equal(SFNT.calcChecksum(data), 0x01020304 >>> 0);
     });
 
     await t.test('calculates correct checksum for multiple 4-byte blocks', () => {
         const data = new Uint8Array([0x01, 0x02, 0x03, 0x04, 0x05, 0x06, 0x07, 0x08]);
-        assert.equal(WriterUtils.calcChecksum(data), (0x01020304 + 0x05060708) >>> 0);
+        assert.equal(SFNT.calcChecksum(data), (0x01020304 + 0x05060708) >>> 0);
     });
 
     await t.test('handles unsigned 32-bit overflow correctly', () => {
         const data = new Uint8Array([0xFF, 0xFF, 0xFF, 0xFF, 0x00, 0x00, 0x00, 0x01]);
-        assert.equal(WriterUtils.calcChecksum(data), 0);
+        assert.equal(SFNT.calcChecksum(data), 0);
     });
 
     await t.test('handles unaligned data (1, 2, 3 bytes extra)', () => {
         assert.equal(
-            WriterUtils.calcChecksum(new Uint8Array([0x01, 0x02, 0x03, 0x04, 0x05])),
+            SFNT.calcChecksum(new Uint8Array([0x01, 0x02, 0x03, 0x04, 0x05])),
             (0x01020304 + 0x05000000) >>> 0
         );
         assert.equal(
-            WriterUtils.calcChecksum(new Uint8Array([0x01, 0x02, 0x03, 0x04, 0x05, 0x06])),
+            SFNT.calcChecksum(new Uint8Array([0x01, 0x02, 0x03, 0x04, 0x05, 0x06])),
             (0x01020304 + 0x05060000) >>> 0
         );
         assert.equal(
-            WriterUtils.calcChecksum(new Uint8Array([0x01, 0x02, 0x03, 0x04, 0x05, 0x06, 0x07])),
+            SFNT.calcChecksum(new Uint8Array([0x01, 0x02, 0x03, 0x04, 0x05, 0x06, 0x07])),
             (0x01020304 + 0x05060700) >>> 0
         );
     });
 
     await t.test('handles data shorter than 4 bytes and empty ArrayBuffer', () => {
-        assert.equal(WriterUtils.calcChecksum(new Uint8Array([0x01, 0x02])), 0x01020000 >>> 0);
-        assert.equal(WriterUtils.calcChecksum(new Uint8Array([]).buffer), 0);
+        assert.equal(SFNT.calcChecksum(new Uint8Array([0x01, 0x02])), 0x01020000 >>> 0);
+        assert.equal(SFNT.calcChecksum(new Uint8Array([]).buffer), 0);
     });
 });
 
-test('WriterUtils.parseSfntDirectory parses valid headers and rejects malformed directories', async (t) => {
+test('SFNT.parseDirectory parses valid headers and rejects malformed directories', async (t) => {
     await t.test('rejects buffers shorter than 12 bytes', () => {
-        assert.equal(WriterUtils.parseSfntDirectory(new ArrayBuffer(8)), null);
+        assert.equal(SFNT.parseDirectory(new ArrayBuffer(8)), null);
     });
 
     await t.test('rejects a truncated table record instead of throwing', () => {
@@ -50,8 +51,8 @@ test('WriterUtils.parseSfntDirectory parses valid headers and rejects malformed 
         view.setUint32(0, 0x00010000);
         view.setUint16(4, 1);
 
-        assert.doesNotThrow(() => WriterUtils.parseSfntDirectory(data.buffer));
-        assert.equal(WriterUtils.parseSfntDirectory(data.buffer), null);
+        assert.doesNotThrow(() => SFNT.parseDirectory(data.buffer));
+        assert.equal(SFNT.parseDirectory(data.buffer), null);
     });
 
     await t.test('rejects a table range extending beyond the font data', () => {
@@ -59,11 +60,11 @@ test('WriterUtils.parseSfntDirectory parses valid headers and rejects malformed 
         const view = new DataView(data.buffer);
         view.setUint32(0, 0x00010000);
         view.setUint16(4, 1);
-        WriterUtils.writeTag(view, 12, 'head');
+        SFNT.writeTag(view, 12, 'head');
         view.setUint32(20, 24);
         view.setUint32(24, 8);
 
-        assert.equal(WriterUtils.parseSfntDirectory(data.buffer), null);
+        assert.equal(SFNT.parseDirectory(data.buffer), null);
     });
 
     await t.test('parses valid table directory and readTag/writeTag round-trip', () => {
@@ -71,13 +72,13 @@ test('WriterUtils.parseSfntDirectory parses valid headers and rejects malformed 
         const view = new DataView(data.buffer);
         view.setUint32(0, 0x00010000);
         view.setUint16(4, 1);
-        WriterUtils.writeTag(view, 12, 'head');
+        SFNT.writeTag(view, 12, 'head');
         view.setUint32(16, 0x12345678);
         view.setUint32(20, 28);
         view.setUint32(24, 4);
 
-        assert.equal(WriterUtils.readTag(view, 12), 'head');
-        const parsed = WriterUtils.parseSfntDirectory(data.buffer);
+        assert.equal(SFNT.readTag(view, 12), 'head');
+        const parsed = SFNT.parseDirectory(data.buffer);
         assert.equal(parsed.signature, 0x00010000);
         assert.equal(parsed.numTables, 1);
         assert.deepEqual(parsed.tableMap.head, {
@@ -91,7 +92,7 @@ test('WriterUtils.parseSfntDirectory parses valid headers and rejects malformed 
 
 test('WriterUtils binary building blocks (BinaryWriter, writeCoverage, writeScriptList, writeFeatureList, writeLookupList, mergeLookupList)', async (t) => {
     await t.test('BinaryWriter primitives write big-endian bytes and track pointer', () => {
-        const w = new WriterUtils.BinaryWriter();
+        const w = new SFNT.BinaryWriter();
         w.addByte(0xAB);
         w.addUShort(0x1234);
         w.addShort(-2);
@@ -105,24 +106,24 @@ test('WriterUtils binary building blocks (BinaryWriter, writeCoverage, writeScri
     });
 
     await t.test('writeCoverage supports Format 1, Format 2, and rejects unknown formats', () => {
-        const w1 = new WriterUtils.BinaryWriter();
-        WriterUtils.writeCoverage(w1, { format: 1, glyphs: [5, 8] });
+        const w1 = new SFNT.BinaryWriter();
+        OTLayout.writeCoverage(w1, { format: 1, glyphs: [5, 8] });
         assert.deepEqual(Array.from(w1.getData()), [0, 1, 0, 2, 0, 5, 0, 8]);
 
-        const w2 = new WriterUtils.BinaryWriter();
-        WriterUtils.writeCoverage(w2, {
+        const w2 = new SFNT.BinaryWriter();
+        OTLayout.writeCoverage(w2, {
             format: 2,
             ranges: [{ start: 10, end: 12, index: 0 }]
         });
         assert.deepEqual(Array.from(w2.getData()), [0, 2, 0, 1, 0, 10, 0, 12, 0, 0]);
 
-        const w3 = new WriterUtils.BinaryWriter();
-        assert.throws(() => WriterUtils.writeCoverage(w3, { format: 3 }), /Coverage Format 3 not implemented/);
+        const w3 = new SFNT.BinaryWriter();
+        assert.throws(() => OTLayout.writeCoverage(w3, { format: 3 }), /Coverage Format 3 not implemented/);
     });
 
     await t.test('writeScriptList handles null defaultLangSys and langSysRecords', () => {
-        const w = new WriterUtils.BinaryWriter();
-        WriterUtils.writeScriptList(w, [
+        const w = new SFNT.BinaryWriter();
+        OTLayout.writeScriptList(w, [
             {
                 tag: 'DFLT',
                 script: {
@@ -151,18 +152,18 @@ test('WriterUtils binary building blocks (BinaryWriter, writeCoverage, writeScri
     });
 
     await t.test('writeFeatureList, writeLookupList, and mergeLookupList compute valid offsets', () => {
-        const fw = new WriterUtils.BinaryWriter();
-        WriterUtils.writeFeatureList(fw, [{ tag: 'calt', feature: { featureParams: 0, lookupListIndexes: [1, 2] } }]);
+        const fw = new SFNT.BinaryWriter();
+        OTLayout.writeFeatureList(fw, [{ tag: 'calt', feature: { featureParams: 0, lookupListIndexes: [1, 2] } }]);
         const fView = new DataView(fw.getData().buffer);
         assert.equal(fView.getUint16(0), 1);
         const fOff = fView.getUint16(6);
         assert.equal(fView.getUint16(fOff + 2), 2);
         assert.equal(fView.getUint16(fOff + 4), 1);
 
-        const lw = new WriterUtils.BinaryWriter();
-        WriterUtils.writeLookupList(lw, [new Uint8Array([1, 2]), new Uint8Array([3, 4])], (w, item) => w.addBytes(item));
+        const lw = new SFNT.BinaryWriter();
+        OTLayout.writeLookupList(lw, [new Uint8Array([1, 2]), new Uint8Array([3, 4])], (w, item) => w.addBytes(item));
         const origList = lw.getData();
-        const merged = WriterUtils.mergeLookupList(origList, [new Uint8Array([5, 6])], [0]);
+        const merged = OTLayout.mergeLookupList(origList, [new Uint8Array([5, 6])], [0]);
         const mView = new DataView(merged.buffer);
         assert.equal(mView.getUint16(0), 3, 'lookupCount increased from 2 to 3');
         assert.equal(mView.getUint16(2), 8, 'original offset shifted by +2');

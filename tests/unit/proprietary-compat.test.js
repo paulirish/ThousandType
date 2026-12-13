@@ -2,7 +2,7 @@ const path = require('node:path');
 const test = require('node:test');
 const assert = require('node:assert/strict');
 const opentype = require('opentype.js');
-const DigitGrouper = require('../../digitgrouper.js');
+const DigitGrouper = require('../../src/digitgrouper.js');
 const {
     ROOT_DIR,
     readFontBuffer,

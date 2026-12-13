@@ -108,3 +108,12 @@ This document tracks planned improvements, roadmap phases, and known bugs.
 - [x] Consolidate unit tests & shared SFNT helpers and speed up runtime.
 - [x] Fix Playwright E2E harness and specs on clean checkouts while preserving Mac/srcfonts E2E specs.
 
+## Phase 7: Deep-Module Simplification
+- [x] Extract `src/sfnt.js` (deep SFNT container, `BinaryWriter`, unified `rewrite()`, offset helpers) replacing 3 separate SFNT reassemblers.
+- [x] Extract `src/ot-layout.js` (unified GSUB/GPOS binary compiler, opaque lookup merger, feature registration, and fallback).
+- [x] Extract `src/grouping-rules.js` (pure declarative grouping, avoidance cascade generator, monospace GPOS, and terminal pinching rules).
+- [x] Consolidate `src/digitgrouper.js` around `planPatch()` and fast direct `name`-table encoding (dropping 1.1s full-font re-serialization).
+- [x] Drop UMD wrappers in `src/`, emit `dist/digitgrouper.js` via `esbuild` alongside `extension/dist/*`, and update `test-harness.html` & `patch-worker.js`.
+- [x] Clean up `extension/src/*` (remove leftover WASM/data-URI debug probe, deduplicate base64 & `isIconFont`, reuse IndexedDB connection in `cache.js`).
+
+

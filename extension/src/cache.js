@@ -3,35 +3,44 @@ const DB_NAME = 'ThousandTypeCache';
 const STORE_NAME = 'fonts';
 const DB_VERSION = 1;
 
+let dbPromise = null;
+
 function openDB() {
-  return new Promise((resolve, reject) => {
-    const request = indexedDB.open(DB_NAME, DB_VERSION);
-    request.onupgradeneeded = (event) => {
-      const db = event.target.result;
-      if (!db.objectStoreNames.contains(STORE_NAME)) {
-        db.createObjectStore(STORE_NAME, { keyPath: 'url' });
-      }
-    };
-    request.onsuccess = (event) => {
-      resolve(event.target.result);
-    };
-    request.onerror = (event) => {
-      reject(event.target.error);
-    };
-  });
+  if (!dbPromise) {
+    dbPromise = new Promise((resolve, reject) => {
+      const request = indexedDB.open(DB_NAME, DB_VERSION);
+      request.onupgradeneeded = (event) => {
+        const db = event.target.result;
+        if (!db.objectStoreNames.contains(STORE_NAME)) {
+          db.createObjectStore(STORE_NAME, { keyPath: 'url' });
+        }
+      };
+      request.onsuccess = (event) => {
+        const db = event.target.result;
+        if (typeof db.onclose === 'undefined' || db.onclose === null) {
+          db.onclose = () => { dbPromise = null; };
+        }
+        resolve(db);
+      };
+      request.onerror = (event) => {
+        dbPromise = null;
+        reject(event.target.error);
+      };
+    });
+  }
+  return dbPromise;
 }
 
 async function getCachedFont(url) {
   try {
     const db = await openDB();
-    return new Promise((resolve, reject) => {
+    return await new Promise((resolve, reject) => {
       const transaction = db.transaction(STORE_NAME, 'readonly');
       const store = transaction.objectStore(STORE_NAME);
       const request = store.get(url);
       request.onsuccess = () => {
         const result = request.result;
         if (result) {
-          // Update timestamp for LRU-ish purging
           updateTimestamp(url);
           resolve(result.patchedBuffer);
         } else {
@@ -69,11 +78,9 @@ const MAX_CACHE_ITEMS = 50;
 async function cacheFont(url, patchedBuffer) {
   try {
     const db = await openDB();
-
-    // First, check capacity and purge if necessary
     await purgeOldEntries(db);
 
-    return new Promise((resolve, reject) => {
+    return await new Promise((resolve, reject) => {
       const transaction = db.transaction(STORE_NAME, 'readwrite');
       const store = transaction.objectStore(STORE_NAME);
       const request = store.put({
@@ -81,12 +88,8 @@ async function cacheFont(url, patchedBuffer) {
         patchedBuffer,
         timestamp: Date.now()
       });
-      request.onsuccess = () => {
-        resolve();
-      };
-      request.onerror = () => {
-        reject(request.error);
-      };
+      request.onsuccess = () => resolve();
+      request.onerror = () => reject(request.error);
     });
   } catch (error) {
     console.error('IndexedDB put failed:', error);

@@ -1,8 +1,8 @@
 const test = require('node:test');
 const assert = require('node:assert/strict');
 const opentype = require('opentype.js');
-const DigitGrouper = require('../../digitgrouper.js');
-const WriterUtils = require('../../writer-utils.js');
+const DigitGrouper = require('../../src/digitgrouper.js');
+const SFNT = require('../../src/sfnt.js');
 const {
     readFontBuffer,
     getTableTags,
@@ -98,7 +98,7 @@ test('TTF without underscore glyph falls back to gapSize for thsp.sep3_underscor
 
 test('rebuildGlyfAndLoca pads odd-length underscore glyph in format-1 loca', async () => {
     const raw = readFontBuffer('test_fonts/Changa-Regular.ttf');
-    const parsed = WriterUtils.parseSfntDirectory(raw);
+    const parsed = SFNT.parseDirectory(raw);
     const font = opentype.parse(raw);
     const underscoreIdx = font.charToGlyphIndex('_');
     assert.ok(underscoreIdx > 0);
@@ -154,7 +154,7 @@ test('rebuildGlyfAndLoca pads odd-length underscore glyph in format-1 loca', asy
     assert.equal(patchedFont.outlinesFormat, 'truetype');
 
     // Verify thsp.sep3_underscore (glyph index numGlyphs + 2) was padded from 21 bytes to 22 bytes in loca
-    const patchedParsed = WriterUtils.parseSfntDirectory(patched);
+    const patchedParsed = SFNT.parseDirectory(patched);
     const patchedLoca = new Uint8Array(patched, patchedParsed.tableMap['loca'].offset, patchedParsed.tableMap['loca'].length);
     const patchedLocaView = new DataView(patchedLoca.buffer, patchedLoca.byteOffset, patchedLoca.byteLength);
     const sepUnderStart = patchedLocaView.getUint32((numGlyphs + 2) * 4);
@@ -168,7 +168,7 @@ test('Apple AAT and variable metrics tables are stripped during binary TTF patch
     const wawoff2 = require('wawoff2');
     const dec = await wawoff2.decompress(new Uint8Array(readFontBuffer('test_fonts/roboto-subset.woff2')));
     const robotoVarBuf = dec.buffer.slice(dec.byteOffset, dec.byteOffset + dec.byteLength);
-    const robotoParsed = WriterUtils.parseSfntDirectory(robotoVarBuf);
+    const robotoParsed = SFNT.parseDirectory(robotoVarBuf);
     const hvarBytes = new Uint8Array(robotoVarBuf, robotoParsed.tableMap['HVAR'].offset, robotoParsed.tableMap['HVAR'].length);
 
     const raw = readFontBuffer('test_fonts/sub5.ttf');
@@ -199,13 +199,13 @@ test('gvar table patching handles real variable WOFF2 and synthetic short/long o
     const wawoff2 = require('wawoff2');
     const dec = await wawoff2.decompress(new Uint8Array(readFontBuffer('test_fonts/roboto-subset.woff2')));
     const robotoVarBuf = dec.buffer.slice(dec.byteOffset, dec.byteOffset + dec.byteLength);
-    const robotoParsed = WriterUtils.parseSfntDirectory(robotoVarBuf);
+    const robotoParsed = SFNT.parseDirectory(robotoVarBuf);
     const fvarBytes = new Uint8Array(robotoVarBuf, robotoParsed.tableMap['fvar'].offset, robotoParsed.tableMap['fvar'].length);
 
     await t.test('real variable font roboto-subset.woff2', async () => {
         const patched = await DigitGrouper.patchFontAsync(readFontBuffer('test_fonts/roboto-subset.woff2'));
         const patchedFont = opentype.parse(patched);
-        const parsed = WriterUtils.parseSfntDirectory(patched);
+        const parsed = SFNT.parseDirectory(patched);
 
         assert.ok(parsed.tableMap['gvar'], 'gvar preserved');
         assert.ok(!parsed.tableMap['HVAR'], 'HVAR stripped');
@@ -234,7 +234,7 @@ test('gvar table patching handles real variable WOFF2 and synthetic short/long o
 
             const withGvar = replaceTables(raw, { fvar: fvarBytes, gvar: gvarBytes });
             const patched = DigitGrouper.patchFont(withGvar);
-            const parsed = WriterUtils.parseSfntDirectory(patched);
+            const parsed = SFNT.parseDirectory(patched);
             const patchedGvar = parsed.tableMap['gvar'];
             assert.ok(patchedGvar);
 
@@ -264,7 +264,7 @@ test('GSUB v1.1 (with FeatureVariations) preserves original lookups cleanly', as
     const raw = readFontBuffer('test_fonts/sub5.ttf');
     const origFont = opentype.parse(raw);
     const origLookupsCount = origFont.tables.gsub.lookups.length;
-    const parsed = WriterUtils.parseSfntDirectory(raw);
+    const parsed = SFNT.parseDirectory(raw);
     const origGsubBytes = new Uint8Array(raw, parsed.tableMap['GSUB'].offset, parsed.tableMap['GSUB'].length);
 
     const gsubV11 = makeGSUBv11(origGsubBytes);
@@ -286,7 +286,7 @@ test('rebuildGlyfAndLoca falls back cleanly when loca format 0 offsets overflow'
     const originalParse = opentype.parse;
     const validFont = originalParse(raw);
     const numGlyphs = validFont.glyphs.length;
-    const parsed = WriterUtils.parseSfntDirectory(raw);
+    const parsed = SFNT.parseDirectory(raw);
 
     const largeGlyfData = new Uint8Array(132000);
     const newLocaData = new Uint8Array((numGlyphs + 1) * 2);

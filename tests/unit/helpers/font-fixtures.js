@@ -1,7 +1,7 @@
 const fs = require('node:fs');
 const path = require('node:path');
 const opentype = require('opentype.js');
-const WriterUtils = require('../../../writer-utils.js');
+const SFNT = require('../../../src/sfnt.js');
 
 const ROOT_DIR = path.resolve(__dirname, '../../..');
 
@@ -16,7 +16,7 @@ function readFontBuffer(relPath) {
 }
 
 function getTableTags(arrayBuffer) {
-    const parsed = WriterUtils.parseSfntDirectory(arrayBuffer);
+    const parsed = SFNT.parseDirectory(arrayBuffer);
     return parsed ? parsed.tables.map(t => t.tag) : [];
 }
 
@@ -30,7 +30,7 @@ function toUint8Array(data) {
 }
 
 function replaceTables(arrayBuffer, tableMapToInject = {}, stripTags = []) {
-    const parsed = WriterUtils.parseSfntDirectory(arrayBuffer);
+    const parsed = SFNT.parseDirectory(arrayBuffer);
     if (!parsed) {
         throw new Error('Failed to parse SFNT directory');
     }
@@ -67,7 +67,7 @@ function replaceTables(arrayBuffer, tableMapToInject = {}, stripTags = []) {
         const entry = {
             tag,
             data,
-            checksum: WriterUtils.calcChecksum(data),
+            checksum: SFNT.calcChecksum(data),
             offset: currentOffset,
             length: data.length
         };
@@ -92,7 +92,7 @@ function replaceTables(arrayBuffer, tableMapToInject = {}, stripTags = []) {
     for (let i = 0; i < numTables; i++) {
         const r = records[i];
         const dirOffset = 12 + i * 16;
-        WriterUtils.writeTag(outView, dirOffset, r.tag);
+        SFNT.writeTag(outView, dirOffset, r.tag);
         outView.setUint32(dirOffset + 4, r.checksum);
         outView.setUint32(dirOffset + 8, r.offset);
         outView.setUint32(dirOffset + 12, r.length);
@@ -101,7 +101,7 @@ function replaceTables(arrayBuffer, tableMapToInject = {}, stripTags = []) {
     }
 
     if (headOffset !== -1) {
-        const fileChecksum = WriterUtils.calcChecksum(outBytes);
+        const fileChecksum = SFNT.calcChecksum(outBytes);
         const adjustment = (0xB1B0AFBA - fileChecksum) >>> 0;
         outView.setUint32(headOffset + 8, adjustment);
     }
@@ -114,7 +114,7 @@ function stripTables(arrayBuffer, tags) {
 }
 
 function makeMonospaceTTF(arrayBuffer, width = 600) {
-    const parsed = WriterUtils.parseSfntDirectory(arrayBuffer);
+    const parsed = SFNT.parseDirectory(arrayBuffer);
     if (!parsed) throw new Error('Invalid SFNT buffer');
     const hhea = parsed.tableMap['hhea'];
     const hmtx = parsed.tableMap['hmtx'];
@@ -279,7 +279,7 @@ function extractFontFromTtc(ttcBuffer, fontOffset) {
     const tables = [];
     for (let i = 0; i < numTables; i++) {
         const recordOffset = fontOffset + 12 + i * 16;
-        const tag = WriterUtils.readTag(ttcView, recordOffset);
+        const tag = SFNT.readTag(ttcView, recordOffset);
         const checksum = ttcView.getUint32(recordOffset + 4);
         const origOffset = ttcView.getUint32(recordOffset + 8);
         const length = ttcView.getUint32(recordOffset + 12);
@@ -316,7 +316,7 @@ function extractFontFromTtc(ttcBuffer, fontOffset) {
     for (let i = 0; i < numTables; i++) {
         const t = tables[i];
         const recordOffset = 12 + i * 16;
-        WriterUtils.writeTag(newView, recordOffset, t.tag);
+        SFNT.writeTag(newView, recordOffset, t.tag);
         newView.setUint32(recordOffset + 4, t.checksum);
         newView.setUint32(recordOffset + 8, t.newOffset);
         newView.setUint32(recordOffset + 12, t.length);
