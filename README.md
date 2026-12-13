@@ -93,25 +93,37 @@ Monospaced fonts require special handling to ensure digit separators do not disr
 
 To achieve fast CFF serialization and subroutines support, this repository vendors a custom patched build of `opentype.js` in `third_party/opentype.js/`.
 
-The source of truth for our patches is maintained in the Git submodule at `submodules/opentype.js` under the `patched` branch, while clean upstream is on the `master` branch.
+The source of truth for our patches is stored in `third_party/opentype.js/patches.patch` on top of the clean upstream `opentypejs/opentype.js` commit pinned by `submodules/opentype.js` (`master`). Local edits are built from a `patched` branch inside `submodules/opentype.js`; keep the submodule pointer itself pinned to upstream `master` so fresh clones stay fetchable.
 
 ### Viewing patches
-You can print the exact diff of our custom patches compared to the clean upstream version at any time (even if you have uncommitted edits in the submodule):
+Inspect `third_party/opentype.js/patches.patch` for the source diff, or print the compiled output diff against clean upstream:
 ```bash
 pnpm run opentype:diff-upstream
 ```
 
 ### Making changes to the fork
-1. Make any source-level edits inside the submodule directory `submodules/opentype.js/src/` (make sure you are on the `patched` branch!).
-2. Compile and update the active vendored package files in `third_party/`:
+1. In `submodules/opentype.js/`, switch to the `patched` branch (on a fresh clone, create it from the pinned upstream commit and replay the saved commits):
+   ```bash
+   git -C submodules/opentype.js checkout -b patched
+   git -C submodules/opentype.js am ../../third_party/opentype.js/patches.patch
+   ```
+2. Make source edits inside `submodules/opentype.js/` and commit them on `patched`.
+3. Export the updated patch file (excluding local pnpm metadata):
+   ```bash
+   git -C submodules/opentype.js format-patch --stdout --no-numbered --no-signature master..patched -- . ':!pnpm-lock.yaml' ':!pnpm-workspace.yaml' > third_party/opentype.js/patches.patch
+   ```
+4. Compile and update vendored files in `third_party/`:
    ```bash
    pnpm run opentype:build-patched
    ```
-3. (Optional) If you want to temporarily disable our patches and restore `third_party/` to clean upstream for testing:
+5. Rebuild the browser and extension bundles:
+   ```bash
+   pnpm run build
+   ```
+6. (Optional) Temporarily restore `third_party/` to clean upstream for testing:
    ```bash
    pnpm run opentype:build-upstream
    ```
-4. Commit your source edits in the submodule repository.
-5. Commit the updated submodule reference and the updated built files in `third_party/opentype.js/dist/` in the main repository.
+7. Commit `third_party/opentype.js/patches.patch` and the updated files in `third_party/opentype.js/dist/` in the main repo (leave the `submodules/opentype.js` pointer on upstream `master`).
 
 
