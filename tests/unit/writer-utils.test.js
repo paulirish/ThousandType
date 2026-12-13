@@ -90,7 +90,7 @@ test('SFNT.parseDirectory parses valid headers and rejects malformed directories
     });
 });
 
-test('WriterUtils binary building blocks (BinaryWriter, writeCoverage, writeScriptList, writeFeatureList, writeLookupList, mergeLookupList)', async (t) => {
+test('SFNT & OTLayout binary building blocks (BinaryWriter, writeCoverage, writeScriptList, writeFeatureList, writeLookupList, mergeLookupList)', async (t) => {
     await t.test('BinaryWriter primitives write big-endian bytes and track pointer', () => {
         const w = new SFNT.BinaryWriter();
         w.addByte(0xAB);

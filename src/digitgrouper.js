@@ -535,14 +535,15 @@ function rebuildGlyfAndLoca(glyfData, locaData, indexToLocFormat, numGlyphs, new
         }
     }
 
+    const isMonoCompositeUnderscore = plan.monospaced && underscoreIndex > 0;
     const pad = underscoreGlyfData.length % 2;
-    const finalUnderscoreSize = plan.monospaced ? 22 : (underscoreGlyfData.length + pad);
+    const finalUnderscoreSize = isMonoCompositeUnderscore ? 22 : (underscoreGlyfData.length + pad);
     const shiftGlyphsSize = plan.numShiftGlyphs * 18;
     const newGlyfData = new Uint8Array(glyfData.length + finalUnderscoreSize + shiftGlyphsSize);
     newGlyfData.set(glyfData, 0);
 
     const newGlyfView = new DataView(newGlyfData.buffer);
-    if (plan.monospaced) {
+    if (isMonoCompositeUnderscore) {
         const newHmtxView = new DataView(newHmtxData.buffer, newHmtxData.byteOffset, newHmtxData.byteLength);
         const origWidth = underscoreIndex > 0 && underscoreIndex < numGlyphs ? newHmtxView.getUint16(underscoreIndex * 4) : 0;
         const scaleX = origWidth > 0 ? (plan.visualGapSize / origWidth) * 2 : 1.0;

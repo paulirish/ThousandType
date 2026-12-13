@@ -96,6 +96,25 @@ test('TTF without underscore glyph falls back to gapSize for thsp.sep3_underscor
     assert.equal(sepUnder.advanceWidth, expectedGapSize);
 });
 
+test('Monospace TTF without underscore glyph writes empty thsp.sep3_underscore instead of .notdef composite', () => {
+    const { makeMonospaceTTF } = require('./helpers/font-fixtures.js');
+    const rawMono = makeMonospaceTTF(readFontBuffer('test_fonts/sub5.ttf'), 600);
+    const origFont = opentype.parse(rawMono);
+    assert.equal(origFont.charToGlyphIndex('_'), 0, 'sub5.ttf should lack underscore glyph');
+
+    const patched = DigitGrouper.patchFont(rawMono);
+    const patchedFont = opentype.parse(patched);
+
+    let sepUnder = null;
+    for (let i = 0; i < patchedFont.glyphs.length; i++) {
+        const g = patchedFont.glyphs.get(i);
+        if (g.name === 'thsp.sep3_underscore') sepUnder = g;
+    }
+    assert.ok(sepUnder);
+    assert.equal(sepUnder.numberOfContours, undefined, 'Should be an empty glyph, not a .notdef composite');
+    assert.equal(sepUnder.path.commands.length, 0);
+});
+
 test('rebuildGlyfAndLoca pads odd-length underscore glyph in format-1 loca', async () => {
     const raw = readFontBuffer('test_fonts/Changa-Regular.ttf');
     const parsed = SFNT.parseDirectory(raw);
