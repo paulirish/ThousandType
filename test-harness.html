@@ -241,12 +241,30 @@
 </div>
 
 <script>
+const DEFAULT_OPEN_FONTS = [
+  { name: 'sample (Default)', path: 'sample.otf' },
+  { name: 'Roboto Regular', path: 'test_fonts/Roboto-Regular.ttf' },
+  { name: 'Roboto Regular (WOFF2)', path: 'test_fonts/Roboto-Regular.woff2' },
+  { name: 'Roboto Variable Subset (WOFF2)', path: 'test_fonts/roboto-subset.woff2' },
+  { name: 'Changa Regular', path: 'test_fonts/Changa-Regular.ttf' },
+  { name: 'Fira Sans Medium (WOFF)', path: 'test_fonts/FiraSansMedium.woff' },
+  { name: 'sub5', path: 'test_fonts/sub5.ttf' }
+];
+
+async function loadFontList() {
+    try {
+        const res = await fetch('test_fonts/fonts.json');
+        if (!res.ok) return DEFAULT_OPEN_FONTS;
+        return await res.json();
+    } catch (e) {
+        return DEFAULT_OPEN_FONTS;
+    }
+}
+
 async function init() {
     try {
         // Fetch fonts.json and populate select
-        const fontsResponse = await fetch('test_fonts/fonts.json');
-        if (!fontsResponse.ok) throw new Error("Failed to fetch fonts.json");
-        const fonts = await fontsResponse.json();
+        const fonts = await loadFontList();
         
         const fontChoiceSelect = document.getElementById('font-choice');
         fonts.forEach(f => {
@@ -665,9 +683,7 @@ async function runBulkTest() {
     resultsDiv.innerHTML = '<p>Loading fonts list...</p>';
 
     try {
-        const response = await fetch('test_fonts/fonts.json');
-        if (!response.ok) throw new Error("Failed to fetch fonts.json");
-        const fonts = await response.json();
+        const fonts = await loadFontList();
 
         resultsDiv.innerHTML = '';
 

@@ -265,11 +265,11 @@
         const I = [GLYPH_IGNORE_CAPTURE];
 
         // GSUB Lookup Type 8 (Reverse Chaining Contextual Single Substitution) requires
-        // the backtrack array to be specified in reverse order (nearest to target first).
-        // To make rules readable, we write backtrackLTR in logical reading order (left-to-right)
-        // and reverse it when constructing the rule object.
+        // the backtrack array to be specified in reverse order (nearest to target first) in the binary.
+        // buildGSUBLookupType8 reverses rule.backtrack when compiling, so we pass backtrackLTR
+        // in logical left-to-right reading order here without pre-reversing it.
         const makeAvoidRuleLTR = (backtrackLTR, lookahead, substituteTo) => ({
-            backtrack: [...backtrackLTR].reverse(),
+            backtrack: backtrackLTR,
             lookahead,
             coverage: [GLYPH_CAPTURE],
             substitutions: {
