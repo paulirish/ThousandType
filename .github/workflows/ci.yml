@@ -15,7 +15,7 @@ concurrency:
 jobs:
   unit:
     name: Unit tests
-    runs-on: ubuntu-latest
+    runs-on: ubuntu-24.04
     steps:
       - uses: actions/checkout@v4
       - uses: pnpm/action-setup@v4
@@ -29,8 +29,10 @@ jobs:
       - run: pnpm test
 
   e2e:
+    # Pinned: Playwright 1.60 has no Chromium build for ubuntu-latest (26.04) yet.
+
     name: E2E (Playwright)
-    runs-on: ubuntu-latest
+    runs-on: ubuntu-24.04
     steps:
       - uses: actions/checkout@v4
       - uses: pnpm/action-setup@v4
@@ -52,7 +54,7 @@ jobs:
 
   demo:
     name: Demo site builds
-    runs-on: ubuntu-latest
+    runs-on: ubuntu-24.04
     steps:
       - uses: actions/checkout@v4
       - uses: pnpm/action-setup@v4
