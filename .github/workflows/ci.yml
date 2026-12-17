@@ -29,8 +29,7 @@ jobs:
       - run: pnpm test
 
   e2e:
-    # Pinned: Playwright 1.60 has no Chromium build for ubuntu-latest (26.04) yet.
-
+    # Pinned to 24.04: Playwright 1.60 has no Chromium build for ubuntu-latest (26.04) yet.
     name: E2E (Playwright)
     runs-on: ubuntu-24.04
     steps:
@@ -44,7 +43,8 @@ jobs:
           cache: pnpm
       - run: pnpm install --frozen-lockfile
       - run: pnpm exec playwright install --with-deps chromium
-      - run: pnpm run test:playwright
+      # Extension specs need headed Chromium, so give it a virtual display.
+      - run: xvfb-run --auto-servernum pnpm run test:playwright
       - uses: actions/upload-artifact@v4
         if: failure()
         with:
