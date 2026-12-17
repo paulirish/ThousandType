@@ -313,3 +313,15 @@ test('Monospace Terminal mode shaping (TTF and CFF)', async (t) => {
         });
     }
 });
+
+// Known bug: the YYYYMMDD date-avoidance heuristic ([12]ddd[01]d[0-3]d) also matches
+// round 8-digit numbers such as 10000000 or 12500000, leaving them ungrouped.
+// Fix needs month/day validity (01-12 / 01-31) in buildDateAvoidanceLookup. See PLAN.md.
+test.skip('8-digit round numbers that look like invalid dates are still grouped', async () => {
+    const patched = DigitGrouper.patchFont(readFontBuffer('test_fonts/Roboto-Regular.ttf'));
+    const shaper = await createShaper(patched);
+    for (const [input, expected] of [['10000000', '10_000_000'], ['12500000', '12_500_000'], ['20000000', '20_000_000']]) {
+        assert.equal(shaper.formatShaped(input, CALT_ONLY), expected);
+    }
+    assert.equal(shaper.formatShaped('20251216', CALT_ONLY), '20251216', 'real dates stay whole');
+});
