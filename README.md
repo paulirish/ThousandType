@@ -1,93 +1,203 @@
-# ThousandType (`DigitGrouper`)
+# ThousandType
 
-ThousandType dynamically augments fonts with digit grouping (thousand separators) using OpenType GSUB and GPOS rules, preserving text content integrity.
+**Long numbers, readable.** ThousandType patches fonts so digits render in groups of three,
+`1099511627776` → `1_099_511_627_776`, while the text itself stays exactly the same.
 
-## Features
+![Before and after: the same numbers rendered with and without ThousandType, in a proportional font and in a terminal](docs/images/before-after.png)
 
-*   **Standalone Library**: Works in Node.js (`src/digitgrouper.js`) and Browser/Worker (`dist/digitgrouper.js` via `pnpm run build`).
-*   **Font Format Support**: Supports TTF, OTF, WOFF1, and WOFF2 (via async API).
-*   **Font Parsing**: Uses `opentype.js`.
-*   **GSUB & GPOS Injection**: Uses GSUB Chaining Contextual Substitution (Type 6) / Multiple Substitution (Type 2) for proportional fonts, and GPOS (Type 8) or shifted GSUB alternates for monospace fonts.
-*   **GSUB Alternate Shifting**: Supports monospace layout preservation in terminal/editor environments.
-*   **Visual Grouping**: Creates gaps between digit groups (e.g., `1 000 000`) without modifying characters.
+**[Try the live demo →](https://paulirish.github.io/ThousandType/)**
 
-## Usage
+## Why
 
-### TTF / OTF (Synchronous)
+Counting digits in `4831838208` is tedious, whether it's a file size in your terminal, a row
+count in a dashboard or a balance on a web page. Inserting separators into the text works
+but breaks things: copy-paste, search, parsing, code.
 
-```javascript
-const { patchFont } = require('./src/digitgrouper.js');
-const fs = require('fs');
+ThousandType moves grouping into the font. It adds OpenType layout rules that draw a small
+separator between digit groups at render time. The characters never change, so:
 
-const buffer = fs.readFileSync('font.ttf').buffer;
-const patchedBuffer = patchFont(buffer);
-fs.writeFileSync('font_patched.ttf', Buffer.from(patchedBuffer));
-```
+- copy and paste gives you `4831838208`
+- <kbd>Ctrl</kbd>+<kbd>F</kbd> for `4831838208` still matches
+- screen readers, parsers and your shell see the original digits
 
-### WOFF2 (Asynchronous, requires WebAssembly)
+People who stare at long numbers usually do it in two places, the browser and the terminal,
+so ThousandType covers both.
 
-WOFF2 support requires `wawoff2` (which uses WebAssembly compiled from C++). Use `patchFontAsync` to handle WOFF2 fonts:
+| Where | How | Effort |
+| --- | --- | --- |
+| **Browser** | Chrome extension patches web fonts as pages load | Install once |
+| **Terminal & editor** | CLI patches your coding font; you install the result | One command per font |
+| **Anywhere else** | JS library: `patchFont(buffer)` | A few lines |
 
-```javascript
-const { patchFontAsync } = require('./src/digitgrouper.js');
-const fs = require('fs');
+## What gets grouped
 
-async function main() {
-    const buffer = fs.readFileSync('font.woff2').buffer;
-    const patchedBuffer = await patchFontAsync(buffer);
-    fs.writeFileSync('font_patched.woff2', Buffer.from(patchedBuffer));
-}
-main();
-```
+- Numbers with **5 or more digits** are grouped in threes from the right: `12345` → `12_345`.
+- **Four-digit numbers** stay whole: `2025`, `1969`, `4096`.
+- **`YYYYMMDD` date stamps** stay whole: `20251216`.
+- Decimals work: `1250000.75` → `1_250_000.75`.
+- Icon fonts and fonts without digits are left untouched.
 
-## Chrome Extension / CSP Considerations
+There are two separator styles, each tied to an OpenType feature:
 
-Because WOFF2 decompression uses WebAssembly (`wawoff2`), environments with strict Content Security Policies (like Chrome Extension manifest V3) require the `wasm-unsafe-eval` CSP directive to load the WebAssembly binary:
+| Style | Feature | On by default? | Looks like |
+| --- | --- | --- | --- |
+| Underscore | `calt` | Yes, in browsers, most terminals and editors | `1_000_000` |
+| Thin gap | `dgsp` | No, enable with `font-feature-settings: "dgsp" 1` | `1 000 000` |
 
-```json
-  "content_security_policy": {
-    "extension_pages": "script-src 'self' 'wasm-unsafe-eval'; object-src 'self';"
-  }
-```
+## Browser extension
 
-In the build script (`tools/build.js`), the Emscripten bindings are post-processed to work cleanly in Service Workers.
+The extension intercepts web fonts (`@font-face` and `FontFace`), patches them in a
+background worker, caches the result and swaps them in. Your system fonts aren't touched.
 
-## Testing
-
-Run unit tests:
+A Chrome Web Store listing is coming. Until then, load it unpacked:
 
 ```bash
-pnpm test
-```
-
-Run Playwright E2E tests (including the Chrome Extension tests):
-
-```bash
-pnpm run test:playwright
-```
-
-For manual testing, build the browser bundle and serve the directory locally to open `test-harness.html`:
-
-```bash
+git clone https://github.com/paulirish/ThousandType && cd ThousandType
+pnpm install
 pnpm run build
-python3 -m http.server 3001
 ```
 
-## Implementation Details
+Then open `chrome://extensions`, turn on **Developer mode**, click **Load unpacked**, and
+select the `extension/` folder.
 
-Because `opentype.js` does not write contextual GSUB/GPOS lookups (GSUB Type 6 / GPOS Type 8), the core engine under `src/` constructs and merges them directly:
+## Terminal & editor
 
-*   `src/sfnt.js` — SFNT binary container parsing, `BinaryWriter`, checksums, and `SFNT.rewrite()`.
-*   `src/ot-layout.js` — Unified GSUB/GPOS binary compiler, opaque lookup merger, and feature registration.
-*   `src/grouping-rules.js` — Declarative digit-grouping, date/4-digit avoidance cascades, monospace GPOS, and terminal pinching rules.
-*   `src/digitgrouper.js` — Font-patching pipeline (`patchFont`, `patchFontAsync`, `isFontMonospaced`, `isIconFont`) with fast binary TTF patching.
+Terminals render with the fonts installed on your machine, so you patch the font file once and
+install the result:
 
-### Monospace & Terminal Positioning Modes
+```bash
+git clone https://github.com/paulirish/ThousandType && cd ThousandType
+pnpm install
 
-Monospaced fonts require special handling to ensure digit separators do not disrupt the strict grid of character cells:
+node bin/thousandtype.js ~/Downloads/JetBrainsMono-*.ttf -o patched/
+# ok  JetBrainsMono-Regular.ttf -> patched/JetBrainsMono-Regular-TT.ttf (terminal mode)
+# ...
+```
 
-*   **Standard Monospace (GPOS Shifts)**: When `options.terminal` is false, digit grouping is achieved by injecting a zero-width separator glyph (e.g. `thsp.sep3_underscore` for underscores) and applying **GPOS (Glyph Positioning)** rules to shift the surrounding digits. This is highly efficient and fully supported by web browsers.
-*   **Terminal Mode (GSUB Alternate Substitution)**: When `options.terminal` is true, we bypass GPOS. Many terminal emulators (like iTerm2, Alacritty) and text editors (like VS Code or Vim) ignore GPOS positioning shifts or suffer cursor alignment issues if they are applied. Instead, we use **GSUB (Glyph Substitution)** to swap standard digits with pre-shifted alternate glyphs (e.g., `zero.rt_1_1`). The zero-width separator is still drawn, but because cell advances are completely unchanged, the character grid and cursor coordinates remain perfectly aligned.
+1. Install the fonts in `patched/`. They get a `TT` suffix (for example "JetBrains Mono TT"),
+   so they install alongside the originals.
+2. Select the new family in your terminal or editor settings.
+3. Make sure the app applies the font's contextual alternates. Most apps call this
+   "ligatures":
+   - **VS Code:** `"editor.fontLigatures": true` for the editor; enable ligatures for the
+     integrated terminal as well.
+   - **iTerm2:** Settings → Profiles → Text → *Use ligatures*.
+   - **kitty, WezTerm, Ghostty:** on by default.
+   - Terminals that don't shape text at all, like Alacritty, won't show the grouping.
+
+Don't want to install anything? The [demo page](https://paulirish.github.io/ThousandType/#patch-your-font)
+patches fonts locally in your browser and lets you download the result.
+
+### CLI options
+
+```
+thousandtype <font...> [options]
+
+  -o, --out-dir <dir>   Where to write patched fonts (default: next to input)
+  -s, --suffix <name>   Family-name suffix (default: "TT")
+      --no-rename       Keep the original family name
+      --terminal        Force terminal mode
+      --no-terminal     Force standard (GPOS) mode for monospace fonts
+```
+
+Input can be TTF, OTF, WOFF or WOFF2. WOFF2 input is written out as an installable TTF.
+
+**Terminal mode** is on automatically for monospace fonts. Many terminals ignore GPOS
+positioning, or misplace the cursor when it's used. Terminal mode instead swaps digits for
+pre-shifted copies of themselves, so every glyph keeps its exact cell width and columns stay
+aligned.
+
+## Library
+
+Not on npm yet. For now, use it from a clone.
+
+```js
+const fs = require('node:fs');
+const { patchFont, patchFontAsync } = require('./src/digitgrouper.js');
+
+// TTF / OTF / WOFF: synchronous
+const ttf = fs.readFileSync('Font.ttf');
+const patched = patchFont(ttf.buffer.slice(ttf.byteOffset, ttf.byteOffset + ttf.byteLength));
+fs.writeFileSync('Font-patched.ttf', Buffer.from(patched));
+
+// WOFF2: async, uses the `wawoff2` WebAssembly decoder.
+// Returns an uncompressed TTF unless you pass `recompress: true`.
+async function patchWoff2() {
+  const woff2 = fs.readFileSync('Font.woff2');
+  const input = woff2.buffer.slice(woff2.byteOffset, woff2.byteOffset + woff2.byteLength);
+  const out = await patchFontAsync(input, { recompress: true });
+  fs.writeFileSync('Font-patched.woff2', Buffer.from(out));
+}
+```
+
+In the browser, `pnpm run build` produces `dist/digitgrouper.js`, an IIFE that exposes
+`window.DigitGrouper`. It expects `opentype.js` (and optionally `wawoff2`) to be loaded as
+globals first. See [`demo/index.html`](demo/index.html) for a working setup.
+
+### Options
+
+| Option | Default | Description |
+| --- | --- | --- |
+| `terminal` | `false` | Use pre-shifted digit glyphs instead of GPOS for monospace fonts. |
+| `renameSuffix` | none | Append to the family/full/PostScript names, e.g. `'TT'`. |
+| `features` | `{ space: 'dgsp', underscore: 'calt' }` | OpenType feature tag for each separator style. Set one to `null` to drop that style. |
+| `recompress` | `false` | `patchFontAsync` only: re-encode WOFF2 output as WOFF2. |
+
+Also exported: `isFontMonospaced(opentypeFont)` and `isIconFont(name)`.
+
+### CSP note
+
+WOFF2 decoding uses WebAssembly, so strict Content Security Policies (including Chrome
+extension MV3 pages) need `'wasm-unsafe-eval'` in `script-src`. `tools/build.js`
+post-processes the Emscripten bindings so they also run inside service workers.
+
+## How it works
+
+`opentype.js` can parse fonts but can't write contextual lookups (GSUB type 6, GPOS type 8),
+so ThousandType compiles those itself and splices them into the font binary:
+
+1. **Capture.** Every digit is expanded to `digit + marker`.
+2. **Avoid.** A contextual cascade neutralizes markers in 4-digit runs and `YYYYMMDD`
+   patterns.
+3. **Separate.** Chaining-context rules turn the markers at every third position, counted
+   from the right, into separator glyphs.
+4. **Clean up.** Leftover markers collapse back into their digits.
+
+For TrueType fonts, new glyphs and tables are patched straight into the original binary.
+Hinting, metrics and everything else stay byte-for-byte intact, and a typical font takes under
+50 ms. CFF fonts fall back to re-serialization through the vendored `opentype.js`.
+
+| Module | Responsibility |
+| --- | --- |
+| [`src/digitgrouper.js`](src/digitgrouper.js) | Patching pipeline: `patchFont`, `patchFontAsync`, binary TTF patcher |
+| [`src/grouping-rules.js`](src/grouping-rules.js) | Declarative grouping, date/year avoidance, monospace GPOS and terminal rules |
+| [`src/ot-layout.js`](src/ot-layout.js) | GSUB/GPOS binary compiler, lookup merger, feature registration |
+| [`src/sfnt.js`](src/sfnt.js) | SFNT container parsing, `BinaryWriter`, checksums, table rewriting |
+
+**Monospace fonts** get one of two strategies:
+
+- **Standard (GPOS):** a zero-width separator plus GPOS shifts on the neighboring digits.
+  Browsers handle this well.
+- **Terminal (GSUB):** digits are replaced by pre-shifted alternates (`zero.rt_1_1`, …), so
+  advance widths never change and the cell grid and cursor stay aligned.
+
+## Development
+
+```bash
+pnpm install
+pnpm test                 # unit tests (node:test)
+pnpm run test:playwright  # builds, then runs E2E tests incl. the extension
+pnpm run build:demo       # builds the GitHub Pages demo into _site/
+```
+
+`test-harness.html` is a manual testing page with a bulk mode. Run `pnpm run build`, serve
+the repo root (`python3 -m http.server 3001`) and open it.
+
+Some E2E specs exercise proprietary fonts (SF Pro, New York) or a large local corpus. They
+skip automatically when those files aren't present in `test_fonts/srcfonts/`.
+
+This project follows red-green TDD. Every bug fix starts with a failing test. See
+[AGENTS.md](AGENTS.md) and [PLAN.md](PLAN.md).
 
 ## Maintainer Notes: Vendored `opentype.js`
 
@@ -126,4 +236,14 @@ pnpm run opentype:diff-upstream
    ```
 7. Commit `third_party/opentype.js/patches.patch` and the updated files in `third_party/opentype.js/dist/` in the main repo (leave the `submodules/opentype.js` pointer on upstream `master`).
 
+## Credits
 
+- The digit-grouping-via-OpenType idea comes from
+  [sh1boot/digitgrouper](https://github.com/sh1boot/digitgrouper).
+- Font parsing by [opentype.js](https://github.com/opentypejs/opentype.js) (MIT); WOFF2 by
+  [wawoff2](https://github.com/fontello/wawoff2).
+- Test and demo fonts are open-licensed; see [test_fonts/LICENSES.md](test_fonts/LICENSES.md).
+
+## License
+
+[Apache-2.0](LICENSE)
