@@ -29,7 +29,15 @@ so ThousandType covers both.
 | **Terminal & editor** | CLI patches your coding font; you install the result | One command per font |
 | **Anywhere else** | JS library: `patchFont(buffer)` | A few lines |
 
-## What gets grouped
+## Dynamic grouping & CSS control
+
+Grouping happens **live inside the font shaper**—not as a one-time text transform—so numbers
+re-group automatically as you type or as streaming data updates (`1234` → `12_345` →
+`123_456` → `1_234_567`), while the underlying characters never change:
+
+![Typing numbers in a terminal: 1–4 digits stay ungrouped, and from the 5th digit onward the number re-groups dynamically from the right on every keystroke](docs/images/typing-demo.gif)
+
+### What gets grouped
 
 - Numbers with **5 or more digits** are grouped in threes from the right: `12345` → `12_345`.
 - **Four-digit numbers** stay whole: `2025`, `1969`, `4096`.
@@ -37,12 +45,26 @@ so ThousandType covers both.
 - Decimals work: `1250000.75` → `1_250_000.75`.
 - Icon fonts and fonts without digits are left untouched.
 
-There are two separator styles, each tied to an OpenType feature:
+### Toggling styles dynamically in CSS
+
+Because both separator styles are standard OpenType features, you can switch between them—or
+turn grouping off for specific elements—live in CSS without re-patching the font:
 
 | Style | Feature | On by default? | Looks like |
 | --- | --- | --- | --- |
 | Underscore | `calt` | Yes, in browsers, most terminals and editors | `1_000_000` |
-| Thin gap | `dgsp` | No, enable with `font-feature-settings: "dgsp" 1` | `1 000 000` |
+| Thin gap | `dgsp` | No, enable with `font-feature-settings` | `1 000 000` |
+
+```css
+/* Default: underscores (calt is on automatically) */
+.numbers { font-feature-settings: "calt" 1; }
+
+/* Switch to thin gaps dynamically (e.g. per-column, on :hover, or in DevTools) */
+.numbers-gap { font-feature-settings: "calt" 0, "dgsp" 1; }
+
+/* Disable grouping for a specific element (e.g. raw IDs or serial numbers) */
+.raw-id { font-feature-settings: "calt" 0, "dgsp" 0; }
+```
 
 ## Browser extension
 
@@ -236,14 +258,37 @@ pnpm run opentype:diff-upstream
    ```
 7. Commit `third_party/opentype.js/patches.patch` and the updated files in `third_party/opentype.js/dist/` in the main repo (leave the `submodules/opentype.js` pointer on upstream `master`).
 
-## Credits
+## 🧬 Lineage & credits
 
-- The digit-grouping-via-OpenType idea comes from
-  [sh1boot/digitgrouper](https://github.com/sh1boot/digitgrouper).
-- Font parsing by [opentype.js](https://github.com/opentypejs/opentype.js) (MIT); WOFF2 by
-  [wawoff2](https://github.com/fontello/wawoff2).
-- Test and demo fonts are open-licensed; see [test_fonts/LICENSES.md](test_fonts/LICENSES.md).
+Font-based digit grouping has a great lineage:
 
-## License
+1. **The original breakthrough — [Tristan Hume](https://thume.ca/) ([Numderline](https://github.com/trishume/numderline), 2019).**
+   Staring at nanosecond latencies all day at Jane Street, Tristan wondered if font shaping
+   could group numbers everywhere without touching the underlying text. In
+   [*Commas in big numbers everywhere: An OpenType adventure*](https://blog.janestreet.com/commas-in-big-numbers-everywhere/),
+   he showed that OpenType's Reverse Chaining Contextual Single Substitution (`reversesub`,
+   built for Arabic calligraphy) can count digits backwards from the right and visually group
+   thousands—and proved it with Numderline.
+2. **The second wave — [sh1boot](https://github.com/sh1boot/digitgrouper) (2020–2024).**
+   Wanting thin gaps instead of underlines, sh1boot first hacked on a fork of Numderline (and
+   explored ideas in [Iosevka #453](https://github.com/be5invis/Iosevka/issues/453)). After
+   running into FontForge feature-file crashes and complexity, he started fresh with a second
+   version—[**digitgrouper**](https://github.com/sh1boot/digitgrouper)—using FontForge's
+   built-in rule generation, GPOS positioning, and a `--terminal` mode with pre-shifted
+   glyphs, documented in [*Font-based digit grouping*](https://www.xn--tkuka-m3a3v.dev/thousand-separators-in-font/).
+3. **Browser & JS — ThousandType.**
+   Brings `digitgrouper`'s OpenType design to pure JavaScript + WebAssembly so fonts can be
+   patched on the fly in a Chrome extension (no Python or FontForge needed) as well as via a
+   Node CLI for terminal and editor fonts.
+
+| Project / Tool | Role |
+| --- | --- |
+| [trishume/numderline](https://github.com/trishume/numderline) | Original OpenType `reversesub` digit-grouping proof of concept |
+| [sh1boot/digitgrouper](https://github.com/sh1boot/digitgrouper) | V2 FontForge patcher, GPOS/GSUB design, `--terminal` mode |
+| [opentype.js](https://github.com/opentypejs/opentype.js) | Font parsing & CFF serialization (MIT) |
+| [wawoff2](https://github.com/fontello/wawoff2) | WebAssembly WOFF2 decompression/compression |
+| [test_fonts/LICENSES.md](test_fonts/LICENSES.md) | Open licenses for all committed test & demo fonts |
+
+## 🏛️ License
 
 [Apache-2.0](LICENSE)
