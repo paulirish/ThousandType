@@ -88,10 +88,14 @@ async function patchOne(inputPath, opts, DigitGrouper, opentype) {
     }
 
     const ext = EXT_BY_SIGNATURE.get(new DataView(output).getUint32(0)) || path.extname(inputPath);
-    const base = path.basename(inputPath, path.extname(inputPath)) + (opts.suffix ? `-${opts.suffix.replace(/\s+/g, '')}` : '');
+    const stem = path.basename(inputPath, path.extname(inputPath));
+    const fileSuffix = opts.suffix ? `-${opts.suffix.replace(/\s+/g, '')}` : '';
     const outDir = opts.outDir || path.dirname(inputPath);
     fs.mkdirSync(outDir, { recursive: true });
-    const outPath = path.join(outDir, base + ext);
+    let outPath = path.join(outDir, stem + fileSuffix + ext);
+    if (path.resolve(outPath) === path.resolve(inputPath)) {
+        outPath = path.join(outDir, `${stem}-patched${ext}`);
+    }
     fs.writeFileSync(outPath, Buffer.from(output));
     return { inputPath, outPath, terminal };
 }

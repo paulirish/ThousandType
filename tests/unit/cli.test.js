@@ -75,6 +75,21 @@ test('CLI: --suffix and --no-rename control the family name', () => {
     assert.equal(plainFont.names.windows.fontFamily.en, 'Roboto');
 });
 
+test('CLI: --no-rename without --out-dir does not overwrite the input file', () => {
+    const dir = tmpDir();
+    const input = path.join(dir, 'Roboto-Regular.ttf');
+    fs.copyFileSync(path.join(ROOT, 'test_fonts/Roboto-Regular.ttf'), input);
+    const origBytes = fs.readFileSync(input);
+
+    const res = run([input, '--no-rename']);
+    assert.equal(res.status, 0, res.stderr);
+    assert.deepEqual(fs.readFileSync(input), origBytes, 'input font must remain untouched');
+    const outFile = path.join(dir, 'Roboto-Regular-patched.ttf');
+    assert.ok(fs.existsSync(outFile), `expected distinct output ${outFile}`);
+    const outFont = opentype.parse(readFontBuffer(outFile));
+    assert.equal(outFont.names.windows.fontFamily.en, 'Roboto');
+});
+
 test('CLI: WOFF2 input is written as an installable TTF', () => {
     const dir = tmpDir();
     const res = run([path.join(ROOT, 'test_fonts/Roboto-Regular.woff2'), '--out-dir', dir]);
