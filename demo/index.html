@@ -1,0 +1,164 @@
+<!doctype html>
+<html lang="en">
+<head>
+  <meta charset="utf-8">
+  <meta name="viewport" content="width=device-width, initial-scale=1">
+  <meta name="color-scheme" content="light dark">
+  <title>ThousandType: long numbers, made readable</title>
+  <meta name="description" content="ThousandType patches fonts so long numbers render grouped (1_234_567) while the text itself stays untouched. Works in the browser and in your terminal.">
+  <link rel="stylesheet" href="demo.css">
+  <link rel="preload" href="fonts/Roboto-Regular.ttf" as="fetch" crossorigin>
+  <link rel="preload" href="fonts/JetBrainsMono-Regular.ttf" as="fetch" crossorigin>
+</head>
+<body>
+  <header class="site-header wrap">
+    <a class="wordmark" href="./">ThousandType</a>
+    <nav aria-label="Project links">
+      <a href="#get-it">Get it</a>
+      <a href="#patch-your-font">Patch a font</a>
+      <a href="https://github.com/paulirish/ThousandType">GitHub</a>
+    </nav>
+  </header>
+
+  <main>
+    <section class="hero wrap" aria-labelledby="hero-title">
+      <h1 id="hero-title">Long numbers,<br>readable.</h1>
+      <p class="lede">
+        ThousandType teaches fonts to group digits. <span class="specimen inline">8045311447</span>
+        just reads better. The text itself never changes, so copy, paste, search and screen readers
+        still get the raw digits.
+      </p>
+
+      <fieldset class="style-switch" id="style-switch">
+        <legend>Grouping style</legend>
+        <label><input type="radio" name="style" id="style-underscore" value="underscore" checked><span>Underscore</span></label>
+        <label><input type="radio" name="style" id="style-gap" value="gap"><span>Thin gap</span></label>
+        <label><input type="radio" name="style" id="style-off" value="off"><span>Off</span></label>
+      </fieldset>
+
+      <dl class="figures specimen" id="figures">
+        <div><dt>People on Earth</dt><dd>8045311447</dd></div>
+        <div><dt>Kilometres in a light-year</dt><dd>9460730472580</dd></div>
+        <div><dt>Bytes in a tebibyte</dt><dd>1099511627776</dd></div>
+        <div><dt>Bytes since you opened this page</dt><dd id="ticker" aria-live="off">0</dd></div>
+      </dl>
+
+      <p class="copy-proof" id="copy-proof">
+        <span class="hint">Select any number above. This is what your clipboard gets:</span>
+        <output id="selection-readout" for="figures">nothing selected yet</output>
+      </p>
+    </section>
+
+    <section class="smart wrap" aria-labelledby="smart-title">
+      <h2 id="smart-title">It leaves the right things alone</h2>
+      <p class="specimen prose">
+        Apollo 11 launched in 1969 and flew 384400 km to the Moon. Order 20251216 shipped
+        with 4096 units, and the account holds $1250000.75 across 12 wallets.
+      </p>
+      <ul class="rules">
+        <li>Numbers with 5 or more digits are grouped in threes, counting from the right.</li>
+        <li>Four-digit numbers and years like 1969 stay as they are.</li>
+        <li>Date stamps like 20251216 (<code>YYYYMMDD</code>) are left whole.</li>
+        <li>Decimals are fine: only the integer part is grouped.</li>
+      </ul>
+    </section>
+
+    <section class="terminal-section wrap" aria-labelledby="terminal-title">
+      <div class="section-intro">
+        <h2 id="terminal-title">Your terminal, too</h2>
+        <p>
+          Terminals ignore most font positioning tricks. ThousandType's <em>terminal mode</em> swaps
+          in pre-shifted digit glyphs instead, so every character keeps its cell. Columns still line up
+          and the cursor stays put.
+        </p>
+      </div>
+      <figure class="terminal" aria-label="Example terminal session">
+        <div class="terminal-bar" aria-hidden="true"><span></span><span></span><span></span><b>zsh</b></div>
+<pre class="mono" id="terminal-pre"><span class="prompt">~/Downloads $</span> ls -l
+-rw-r--r--  1 paul  staff  4831838208 Dec 16 21:04 ubuntu-24.04.iso
+-rw-r--r--  1 paul  staff    73400320 Dec 14 09:12 podcast.mp3
+-rw-r--r--  1 paul  staff       48213 Dec 12 17:45 notes.md
+<span class="prompt">~/Downloads $</span> wc -l access.log
+ 18446744 access.log
+<span class="prompt">~/Downloads $</span> node -p 'Number.MAX_SAFE_INTEGER'
+9007199254740991
+<span class="prompt">~/Downloads $</span> <span class="cursor" aria-hidden="true"></span></pre>
+        <figcaption>JetBrains Mono, patched in terminal mode. Use the switch above to compare.</figcaption>
+      </figure>
+    </section>
+
+    <section class="get-it wrap" id="get-it" aria-labelledby="get-title">
+      <h2 id="get-title">Get it</h2>
+      <div class="cards">
+        <article class="card">
+          <h3>In your browser</h3>
+          <p>The Chrome extension patches web fonts as pages load. Nothing to configure.</p>
+          <p class="fine">Chrome Web Store listing coming soon. For now, build it from the repo and load <code>extension/</code> unpacked.</p>
+          <a class="button" href="https://github.com/paulirish/ThousandType#browser-extension">Extension setup</a>
+        </article>
+        <article class="card">
+          <h3>In your terminal</h3>
+          <p>Patch your coding font once, install it, then select it in your terminal and editor.</p>
+<pre class="mono snippet"><code># in a clone of the repo
+pnpm install
+node bin/thousandtype.js MyMono.ttf</code></pre>
+          <a class="button" href="https://github.com/paulirish/ThousandType#terminal--editor">Terminal guide</a>
+        </article>
+        <article class="card">
+          <h3>Right here</h3>
+          <p>No install: drop a font file below, preview it, and download the patched version.</p>
+          <a class="button" href="#patch-your-font">Patch a font</a>
+        </article>
+      </div>
+    </section>
+
+    <section class="patcher wrap" id="patch-your-font" aria-labelledby="patch-title">
+      <h2 id="patch-title">Patch your own font</h2>
+      <p>Everything runs locally in this tab. Your font is never uploaded anywhere.</p>
+
+      <label class="dropzone" id="dropzone">
+        <input type="file" id="font-input" accept=".ttf,.otf,.woff,.woff2,font/ttf,font/otf,font/woff,font/woff2">
+        <strong>Drop a font here</strong> or click to choose one
+        <span class="fine">TTF, OTF, WOFF or WOFF2. Variable fonts are supported.</span>
+      </label>
+
+      <div class="patch-result" id="patch-result" hidden>
+        <div class="patch-meta">
+          <p id="patch-status" role="status"></p>
+          <label class="check"><input type="checkbox" id="terminal-mode"> Terminal mode <span class="fine">(for monospace fonts in terminals)</span></label>
+        </div>
+        <textarea id="user-preview" class="user-preview" rows="3" spellcheck="false" aria-label="Preview text in your patched font">Revenue 48500000, users 3141592, build 20251216, year 2025.</textarea>
+        <a class="button primary" id="download" download>Download patched font</a>
+      </div>
+      <p class="error" id="patch-error" role="alert" hidden></p>
+    </section>
+  </main>
+
+  <footer class="site-footer wrap">
+    <p>
+      Apache-2.0 · Built on <a href="https://github.com/opentypejs/opentype.js">opentype.js</a> ·
+      Inspired by <a href="https://github.com/sh1boot/digitgrouper">sh1boot/digitgrouper</a> ·
+      Demo fonts: Roboto (Apache-2.0), JetBrains Mono (OFL-1.1)
+    </p>
+  </footer>
+
+  <script src="vendor/opentype.js"></script>
+  <script src="vendor/wawoff2-decompress.js"></script>
+  <script>
+    // Expose wawoff2's Emscripten Module the way DigitGrouper.patchFontAsync expects.
+    (() => {
+      const ready = new Promise(resolve => { Module.onRuntimeInitialized = resolve; });
+      globalThis.wawoff2 = {
+        async decompress(buffer) {
+          await ready;
+          const result = Module.decompress(new Uint8Array(buffer));
+          if (result === false) throw new Error('Could not decompress WOFF2');
+          return result;
+        }
+      };
+    })();
+  </script>
+  <script src="vendor/digitgrouper.js"></script>
+  <script src="demo.js" type="module"></script>
+</body>
+</html>
