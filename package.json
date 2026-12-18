@@ -1,8 +1,11 @@
 {
   "name": "thousandtype",
   "version": "1.0.0",
-  "description": "Dynamically augment fonts with OpenType GSUB/GPOS digit grouping (thousand separators).",
+  "description": "Make long numbers readable: fonts that visually group digits (1234567 → 1_234_567) without changing the text.",
   "main": "src/digitgrouper.js",
+  "bin": {
+    "thousandtype": "bin/thousandtype.js"
+  },
   "scripts": {
     "build": "node tools/build.js",
     "build:extension": "node tools/build.js",
@@ -12,15 +15,27 @@
     "benchmark": "node tools/benchmark.js",
     "opentype:diff-upstream": "node tools/diff-opentype.js",
     "opentype:build-patched": "node tools/build-opentype.js --ref patched",
-    "opentype:build-upstream": "node tools/build-opentype.js --ref master"
+    "opentype:build-upstream": "node tools/build-opentype.js --ref master",
+    "build:demo": "node tools/build.js && node tools/build-demo.js"
   },
   "repository": {
     "type": "git",
     "url": "git+https://github.com/paulirish/ThousandType.git"
   },
-  "keywords": [],
-  "author": "",
-  "license": "ISC",
+  "keywords": [
+    "digit-grouping",
+    "thousands-separator",
+    "numbers",
+    "opentype",
+    "gsub",
+    "gpos",
+    "font",
+    "webfont",
+    "terminal",
+    "readability"
+  ],
+  "author": "Paul Irish",
+  "license": "Apache-2.0",
   "type": "commonjs",
   "bugs": {
     "url": "https://github.com/paulirish/ThousandType/issues"
@@ -34,5 +49,8 @@
     "@playwright/test": "^1.60.0",
     "esbuild": "^0.28.0",
     "harfbuzzjs": "^1.6.4"
+  },
+  "engines": {
+    "node": ">=22"
   }
 }

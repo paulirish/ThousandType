@@ -10,3 +10,4 @@ extension/dist
 extension-corp/
 .env
 .env.*
+_site

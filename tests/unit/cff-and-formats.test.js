@@ -4,7 +4,7 @@ const opentype = require('opentype.js');
 const wawoff2 = require('wawoff2');
 const DigitGrouper = require('../../src/digitgrouper.js');
 const SFNT = require('../../src/sfnt.js');
-const { readFontBuffer, makeSyntheticFont } = require('./helpers/font-fixtures.js');
+const { readFontBuffer, makeSyntheticFont, replaceTables } = require('./helpers/font-fixtures.js');
 
 test('CFF OTF font (sample.otf) retains CFF outlines, FontBBox, and hhea/post metrics', () => {
     const raw = readFontBuffer('test_fonts/sample.otf');
@@ -150,10 +150,41 @@ test('Icon fonts and digit-less fonts are returned byte-for-byte untouched', asy
     });
 });
 
-test('Google Sans STAT table rangeMaxValue 0x7fffffff parses and serializes without 16.16 overflow', async () => {
-    const raw = readFontBuffer('test_fonts/googlesans.woff2');
-    const decompressed = await wawoff2.decompress(new Uint8Array(raw));
-    const sfntBuf = decompressed.buffer.slice(decompressed.byteOffset, decompressed.byteOffset + decompressed.byteLength);
+// Minimal STAT v1.1 with one 'opsz' axis and one Format 2 AxisValue whose
+// rangeMaxValue is 0x7fffffff (max 16.16 Fixed). Real-world variable fonts ship
+// this; it previously overflowed opentype.js's Fixed writer.
+function buildStatWithMaxRange() {
+    const buf = new ArrayBuffer(50);
+    const v = new DataView(buf);
+    v.setUint16(0, 1);           // majorVersion
+    v.setUint16(2, 1);           // minorVersion
+    v.setUint16(4, 8);           // designAxisSize
+    v.setUint16(6, 1);           // designAxisCount
+    v.setUint32(8, 20);          // designAxesOffset
+    v.setUint16(12, 1);          // axisValueCount
+    v.setUint32(14, 28);         // offsetToAxisValueOffsets
+    v.setUint16(18, 2);          // elidedFallbackNameID
+    [...'opsz'].forEach((c, i) => v.setUint8(20 + i, c.charCodeAt(0)));
+    v.setUint16(24, 2);          // axisNameID
+    v.setUint16(26, 0);          // axisOrdering
+    v.setUint16(28, 2);          // axisValueOffsets[0] (relative to offsets array)
+    v.setUint16(30, 2);          // format 2
+    v.setUint16(32, 0);          // axisIndex
+    v.setUint16(34, 2);          // flags (ELIDABLE_AXIS_VALUE_NAME)
+    v.setUint16(36, 2);          // valueNameID
+    v.setInt32(38, 18 << 16);    // nominalValue
+    v.setInt32(42, 18 << 16);    // rangeMinValue
+    v.setInt32(46, 0x7fffffff);  // rangeMaxValue
+    return new Uint8Array(buf);
+}
+
+test('STAT table rangeMaxValue 0x7fffffff parses and serializes without 16.16 overflow', async () => {
+    const woff2 = readFontBuffer('test_fonts/roboto-subset.woff2');
+    const decompressed = await wawoff2.decompress(new Uint8Array(woff2));
+    const baseSfnt = decompressed.buffer.slice(decompressed.byteOffset, decompressed.byteOffset + decompressed.byteLength);
+    const sfntBuf = replaceTables(baseSfnt, { STAT: buildStatWithMaxRange() });
+    const compressed = await wawoff2.compress(new Uint8Array(sfntBuf));
+    const raw = compressed.buffer.slice(compressed.byteOffset, compressed.byteOffset + compressed.byteLength);
 
     // Direct opentype.js round-trip exercises getFixed (/ 65536) and MAX_16_16 even though TTF patching skips toArrayBuffer
     const font = opentype.parse(sfntBuf);

@@ -120,3 +120,19 @@ This document tracks planned improvements, roadmap phases, and known bugs.
 - [x] Clean up `extension/src/*` (remove leftover WASM/data-URI debug probe, deduplicate base64 & `isIconFont`, reuse IndexedDB connection in `cache.js`).
 
 
+
+## Phase 8: Open-Source Release Prep
+- [x] Relicense as Apache-2.0 (`LICENSE`, `package.json`).
+- [x] Remove non-redistributable Google Sans test font; replace its STAT 0x7fffffff regression test with a synthetic STAT table injected into the OFL Roboto subset.
+- [ ] **Scrub `test_fonts/googlesans.woff2` from git history** before the repo goes public (e.g. `git filter-repo --path test_fonts/googlesans.woff2 --invert-paths`, or publish a squashed history).
+- [x] Identify and document provenance of all committed fonts (`test_fonts/LICENSES.md`): `sub5.ttf` is byte-identical to opentype.js's OFL test font; `sample.otf` is an early (2011) Apache-2.0 Roboto CFF build.
+- [x] Rewrite README around a single audience (people who read long numbers in the browser *and* terminal), fix WOFF2 example (`recompress`), document options.
+- [x] Add `thousandtype` CLI (`bin/thousandtype.js`) for patching terminal/editor fonts; monospace fonts default to terminal mode.
+- [x] Add GitHub Actions CI (unit, Playwright E2E, demo build) and a GitHub Pages deploy workflow.
+- [x] Add static demo site (`demo/`, `pnpm run build:demo` → `_site/`) with in-browser "patch your own font".
+- [ ] Verify the terminal compatibility list in README (iTerm2 w/ ligatures, kitty, WezTerm, Ghostty, VS Code) on real installs.
+- [ ] npm packaging: replace `link:` dependency on vendored opentype.js, add `exports`/`files`/types, publish.
+- [ ] Chrome Web Store listing (icons, privacy policy, permission justifications, per-site toggle).
+
+### Known bugs
+- [ ] **8-digit round numbers treated as dates**: the `YYYYMMDD` avoidance pattern (`[12]ddd[01]d[0-3]d`) also matches numbers like `10000000` / `12500000`, which are then left ungrouped. Needs month 01–12 / day 01–31 validation in `buildDateAvoidanceLookup`. Reproduced by a skipped test in `tests/unit/shaping.test.js`.
