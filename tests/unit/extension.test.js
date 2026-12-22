@@ -1093,3 +1093,165 @@ test('extension/src/inject.js', async (t) => {
     assert.match(styleTag.textContent, /MutDef/);
   });
 });
+
+// ============================================================================
+// 6. tools/pack-extension.js & tools/publish-cws.js
+// ============================================================================
+test('tools/pack-extension.js packages only runtime manifest files at archive root', async (t) => {
+  const os = require('node:os');
+  const { execFileSync } = require('node:child_process');
+  const { collectManifestFiles, packExtension } = require('../../tools/pack-extension.js');
+
+  await t.test('collectManifestFiles gathers manifest, background, content scripts, and icons', () => {
+    const files = collectManifestFiles({
+      background: { service_worker: 'dist/background.js' },
+      content_scripts: [{ js: ['dist/inject.js', 'dist/content.js'], css: ['dist/style.css'] }],
+      icons: { 128: 'icons/icon128.png' }
+    });
+    assert.deepEqual(files, [
+      'dist/background.js',
+      'dist/content.js',
+      'dist/inject.js',
+      'dist/style.css',
+      'icons/icon128.png',
+      'manifest.json'
+    ]);
+  });
+
+  await t.test('packExtension writes a clean zip without sourcemaps or src/ and validates expectedVersion', () => {
+    const tmpDir = fs.mkdtempSync(path.join(os.tmpdir(), 'tt-pack-test-'));
+    t.after(() => fs.rmSync(tmpDir, { recursive: true, force: true }));
+
+    const fakeExt = path.join(tmpDir, 'ext');
+    fs.mkdirSync(path.join(fakeExt, 'dist'), { recursive: true });
+    fs.mkdirSync(path.join(fakeExt, 'src'), { recursive: true });
+    fs.writeFileSync(
+      path.join(fakeExt, 'manifest.json'),
+      JSON.stringify({
+        manifest_version: 3,
+        name: 'ThousandType',
+        version: '1.2.3',
+        background: { service_worker: 'dist/background.js' },
+        content_scripts: [{ js: ['dist/inject.js'] }, { js: ['dist/content.js'] }]
+      })
+    );
+    fs.writeFileSync(path.join(fakeExt, 'dist/background.js'), '// bg');
+    fs.writeFileSync(path.join(fakeExt, 'dist/background.js.map'), '// map');
+    fs.writeFileSync(path.join(fakeExt, 'dist/inject.js'), '// inject');
+    fs.writeFileSync(path.join(fakeExt, 'dist/content.js'), '// content');
+    fs.writeFileSync(path.join(fakeExt, 'src/secret.js'), '// should not be packaged');
+
+    const outZip = path.join(tmpDir, 'out.zip');
+    const result = packExtension({
+      extensionDir: fakeExt,
+      outFile: outZip,
+      expectedVersion: '1.2.3'
+    });
+
+    assert.equal(result.version, '1.2.3');
+    assert.ok(result.bytes > 0);
+
+    const entries = execFileSync('unzip', ['-Z1', outZip], { encoding: 'utf8' })
+      .trim()
+      .split('\n')
+      .sort();
+    assert.deepEqual(entries, [
+      'dist/background.js',
+      'dist/content.js',
+      'dist/inject.js',
+      'manifest.json'
+    ]);
+
+    assert.throws(
+      () => packExtension({ extensionDir: fakeExt, outFile: outZip, expectedVersion: '2.0.0' }),
+      /does not match expected version/
+    );
+  });
+});
+
+test('tools/publish-cws.js uploads, polls async processing, and publishes via CWS API v2', async (t) => {
+  const os = require('node:os');
+  const { publishToCws } = require('../../tools/publish-cws.js');
+
+  const tmpDir = fs.mkdtempSync(path.join(os.tmpdir(), 'tt-cws-test-'));
+  t.after(() => fs.rmSync(tmpDir, { recursive: true, force: true }));
+  const zipPath = path.join(tmpDir, 'ext.zip');
+  fs.writeFileSync(zipPath, Buffer.from('PK\x03\x04dummy'));
+
+  await t.test('handles async IN_PROGRESS upload -> fetchStatus SUCCEEDED -> publish', async () => {
+    const calls = [];
+    const responses = [
+      { ok: true, status: 200, text: async () => JSON.stringify({ uploadState: 'IN_PROGRESS' }) },
+      { ok: true, status: 200, text: async () => JSON.stringify({ lastAsyncUploadState: 'IN_PROGRESS' }) },
+      { ok: true, status: 200, text: async () => JSON.stringify({ lastAsyncUploadState: 'SUCCEEDED' }) },
+      { ok: true, status: 200, text: async () => JSON.stringify({ state: 'PENDING_REVIEW' }) }
+    ];
+
+    const res = await publishToCws({
+      zipPath,
+      publisherId: 'pub-123',
+      extensionId: 'ext-456',
+      accessToken: 'tok-789',
+      fetchImpl: async (url, init) => {
+        calls.push({ url, method: init.method });
+        return responses.shift();
+      },
+      sleepImpl: async () => {}
+    });
+
+    assert.equal(res.publishData.state, 'PENDING_REVIEW');
+    assert.deepEqual(calls, [
+      { url: 'https://chromewebstore.googleapis.com/upload/v2/publishers/pub-123/items/ext-456:upload', method: 'POST' },
+      { url: 'https://chromewebstore.googleapis.com/v2/publishers/pub-123/items/ext-456:fetchStatus', method: 'GET' },
+      { url: 'https://chromewebstore.googleapis.com/v2/publishers/pub-123/items/ext-456:fetchStatus', method: 'GET' },
+      { url: 'https://chromewebstore.googleapis.com/v2/publishers/pub-123/items/ext-456:publish', method: 'POST' }
+    ]);
+  });
+
+  await t.test('fails loudly on HTTP errors or FAILED async upload state', async () => {
+    await assert.rejects(
+      () => publishToCws({
+        zipPath,
+        publisherId: 'pub-123',
+        extensionId: 'ext-456',
+        accessToken: 'tok-789',
+        fetchImpl: async () => ({ ok: false, status: 400, statusText: 'Bad Request', text: async () => 'invalid zip' }),
+        sleepImpl: async () => {}
+      }),
+      /CWS upload failed \(HTTP 400\)/
+    );
+
+    const failResponses = [
+      { ok: true, status: 200, text: async () => JSON.stringify({ uploadState: 'IN_PROGRESS' }) },
+      { ok: true, status: 200, text: async () => JSON.stringify({ lastAsyncUploadState: 'FAILED' }) }
+    ];
+    await assert.rejects(
+      () => publishToCws({
+        zipPath,
+        publisherId: 'pub-123',
+        extensionId: 'ext-456',
+        accessToken: 'tok-789',
+        fetchImpl: async () => failResponses.shift(),
+        sleepImpl: async () => {}
+      }),
+      /CWS async upload processing failed/
+    );
+
+    let publishCalled = false;
+    await assert.rejects(
+      () => publishToCws({
+        zipPath,
+        publisherId: 'pub-123',
+        extensionId: 'ext-456',
+        accessToken: 'tok-789',
+        fetchImpl: async (url) => {
+          if (url.endsWith(':publish')) publishCalled = true;
+          return { ok: true, status: 200, text: async () => '{}' };
+        },
+        sleepImpl: async () => {}
+      }),
+      /CWS upload did not succeed \(state: UNSPECIFIED\)/
+    );
+    assert.equal(publishCalled, false, 'should never call :publish when uploadState is omitted');
+  });
+});
