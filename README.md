@@ -5,7 +5,7 @@
 
 ![Before and after: the same numbers rendered with and without ThousandType, in a proportional font and in a terminal](docs/images/before-after.png)
 
-**[Try the live demo →](https://paulirish.github.io/thousandtype/)**
+**[Try the live demo →](https://paulirish.github.io/ThousandType/)**
 
 ## Why
 
@@ -104,7 +104,7 @@ npx @paulirish/thousandtype ~/Downloads/JetBrainsMono-*.ttf -o patched/
    - **kitty, WezTerm, Ghostty:** on by default.
    - Terminals that don't shape text at all, like Alacritty, won't show the grouping.
 
-Don't want to install anything? The [web studio](https://paulirish.github.io/thousandtype/#patch)
+Don't want to install anything? The [web studio](https://paulirish.github.io/ThousandType/#patch)
 patches fonts locally in your browser and lets you download the result.
 
 ### CLI options

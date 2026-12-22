@@ -145,7 +145,7 @@ This document tracks planned improvements, roadmap phases, and known bugs.
 - [x] Add Playwright E2E coverage (`tests/e2e/webapp.spec.js`) verifying hero comparison, HarfBuzz shaping of downloaded `.ttf`, proportional UI adaptation, custom uploads, icon-font rejection, and fetch-failure race recovery.
 - [x] Make `patchFont` idempotent so already-patched fonts (including `post` v3.0 fonts without glyph names) are returned untouched instead of double-patched by the extension or CLI.
 - [x] Fix desktop row-wrap layout shift on `#hero-copy-proof-btn` (grid-stacked idle/copied labels) and add full open-source Lineage band (Tristan Hume, sh1boot's two repos + post, Paul's two repos).
-- [x] Add paired 1200×630 Open Graph / Twitter social preview card (`web/og-image.png`) and matched sibling cross-link callout to ChromaType (and mirror on ChromaType pointing to `paulirish.github.io/thousandtype/`).
+- [x] Add paired 1200×630 Open Graph / Twitter social preview card (`web/og-image.png`) and matched sibling cross-link callout to ChromaType (and mirror on ChromaType pointing to `paulirish.github.io/ThousandType/`).
 
 ### Known bugs
 - [ ] **8-digit round numbers treated as dates**: the `YYYYMMDD` avoidance pattern (`[12]ddd[01]d[0-3]d`) also matches numbers like `10000000` / `12500000`, which are then left ungrouped. Needs month 01–12 / day 01–31 validation in `buildDateAvoidanceLookup`. Reproduced by a skipped test in `tests/unit/shaping.test.js`.
