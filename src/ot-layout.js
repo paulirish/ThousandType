@@ -86,23 +86,53 @@ function mergeLookupList(origLookupListBytes, newTablesBytes, newTablesOffsets) 
     const origLookupCount = view.getUint16(0);
     const n = newTablesBytes.length;
 
+    const shift = n * 2;
+    const origHeaderSize = 2 + origLookupCount * 2;
+    const origTablesLength = origLookupListBytes.length - origHeaderSize;
+    const newOffsetsAfterStart = origHeaderSize + shift + origTablesLength;
+    const maxNewOffsetAfter = n > 0
+        ? Math.max(...newTablesOffsets.map(o => newOffsetsAfterStart + o))
+        : 0;
+
     const writer = new SFNT.BinaryWriter();
     writer.addUShort(origLookupCount + n);
 
-    const shift = n * 2;
+    if (n === 0 || maxNewOffsetAfter <= 0xFFFF) {
+        for (let i = 0; i < origLookupCount; i++) {
+            writer.addUShort(view.getUint16(2 + i * 2) + shift);
+        }
+        for (let i = 0; i < n; i++) {
+            writer.addUShort(newOffsetsAfterStart + newTablesOffsets[i]);
+        }
+        writer.addBytes(origLookupListBytes.subarray(origHeaderSize));
+        newTablesBytes.forEach(bytes => writer.addBytes(bytes));
+        return writer.getData();
+    }
+
+    // Large LookupList (>64KB, e.g. Extension lookups): place new lookup headers before
+    // the opaque original block so both new and original Offset16s stay within uint16.
+    const newTablesLength = newTablesBytes.reduce((sum, bytes) => sum + bytes.length, 0);
+    const origShift = shift + newTablesLength;
+    const newOffsetsBeforeStart = origHeaderSize + shift;
+    const maxOrigOffsetAfter = origLookupCount > 0
+        ? Math.max(...Array.from({ length: origLookupCount }, (_, i) => view.getUint16(2 + i * 2) + origShift))
+        : 0;
+    const maxNewOffsetBefore = Math.max(...newTablesOffsets.map(o => newOffsetsBeforeStart + o));
+
+    if (maxOrigOffsetAfter > 0xFFFF || maxNewOffsetBefore > 0xFFFF) {
+        throw new Error(
+            `LookupList offset exceeds uint16 limit (maxOrig=${maxOrigOffsetAfter}, maxNew=${maxNewOffsetBefore})`
+        );
+    }
+
     for (let i = 0; i < origLookupCount; i++) {
-        writer.addUShort(view.getUint16(2 + i * 2) + shift);
+        writer.addUShort(view.getUint16(2 + i * 2) + origShift);
     }
-
-    const origHeaderSize = 2 + origLookupCount * 2;
-    const origTablesLength = origLookupListBytes.length - origHeaderSize;
-    const newOffsetsStart = origHeaderSize + shift + origTablesLength;
     for (let i = 0; i < n; i++) {
-        writer.addUShort(newOffsetsStart + newTablesOffsets[i]);
+        writer.addUShort(newOffsetsBeforeStart + newTablesOffsets[i]);
     }
-
-    writer.addBytes(origLookupListBytes.subarray(origHeaderSize));
     newTablesBytes.forEach(bytes => writer.addBytes(bytes));
+    writer.addBytes(origLookupListBytes.subarray(origHeaderSize));
     return writer.getData();
 }
 

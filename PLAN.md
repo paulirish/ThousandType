@@ -102,6 +102,9 @@ This document tracks planned improvements, roadmap phases, and known bugs.
 - [x] **Fix 16.16 Fixed-Point Overflow in STAT Table Serialization**:
   - Fix `getFixed` parsing division in `opentype.js` (`/ 65536` instead of `/ 65535`) and `MAX_16_16` constant bounds (`0x7fffffff / 65536`).
   - Rebuild opentype.js and extension bundles to fix font patching on fonts with STAT tables (e.g. Google Sans).
+- [x] **Fix `uint16` `LookupList` Offset Overflow in `mergeLookupList` (ChromaType GSUB/`calt` regression)**:
+  - For fonts whose `GSUB` `LookupList` exceeds 64 KB (all 6 ChromaType presets are 67–117 KB), appending new lookup tables at the end wrapped their `Offset16` entries modulo `65536`. On `Source Code Pro`, `IBM Plex Mono`, and `Roboto Mono`, the wrapped offsets landed in valid-looking lookup records whose subtable arrays failed HarfBuzz validation and dropped the entire `GSUB` table.
+  - Place new lookup tables immediately after the `LookupList` offset array and before the opaque original block whenever appending would overflow `uint16`, preserving logical lookup index order and throwing explicitly if neither layout fits in `uint16`.
 
 ## Phase 6: Test Suite Fortification & Simplification Prep
 - [x] Fix double-reversed backtrack order in YYYYMMDD date avoidance (`makeAvoidRuleLTR` in `digitgrouper.js`), caught by HarfBuzz shaping tests.

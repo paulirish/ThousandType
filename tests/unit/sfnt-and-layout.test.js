@@ -172,6 +172,52 @@ test('SFNT & OTLayout binary building blocks (BinaryWriter, writeCoverage, write
         assert.deepEqual(Array.from(merged.subarray(8)), [1, 2, 3, 4, 5, 6]);
     });
 
+    await t.test('mergeLookupList avoids uint16 offset overflow when original LookupList exceeds 64KB', () => {
+        // Mimic ChromaType / Extension-lookup GSUB tables: small lookup headers near the front,
+        // large subtable payload pushing total LookupList length past 65,535 bytes.
+        const payloadSize = 70000;
+        const origCount = 2;
+        const origHeaderSize = 2 + origCount * 2; // 6 bytes
+        const origList = new Uint8Array(origHeaderSize + payloadSize);
+        const origView = new DataView(origList.buffer);
+        origView.setUint16(0, origCount);
+        origView.setUint16(2, 6);
+        origView.setUint16(4, 16);
+        // Marker bytes at the start of each original lookup table
+        origList.set([0xAA, 0xBB, 0xCC, 0xDD], 6);
+        origList.set([0x11, 0x22, 0x33, 0x44], 16);
+
+        const newLookup0 = new Uint8Array([0x01, 0x00, 0x00, 0x01]);
+        const newLookup1 = new Uint8Array([0x08, 0x00, 0x00, 0x01, 0xFE, 0xED]);
+        const merged = OTLayout.mergeLookupList(origList, [newLookup0, newLookup1], [0, newLookup0.length]);
+        const mView = new DataView(merged.buffer, merged.byteOffset, merged.byteLength);
+
+        assert.equal(mView.getUint16(0), 4, 'lookupCount increased from 2 to 4');
+
+        // Verify original lookup 0 and 1 offsets and bytes
+        const off0 = mView.getUint16(2);
+        const off1 = mView.getUint16(4);
+        assert.deepEqual(Array.from(merged.subarray(off0, off0 + 4)), [0xAA, 0xBB, 0xCC, 0xDD]);
+        assert.deepEqual(Array.from(merged.subarray(off1, off1 + 4)), [0x11, 0x22, 0x33, 0x44]);
+
+        // Verify new lookup 2 and 3 offsets and bytes (must NOT wrap modulo 65536)
+        const off2 = mView.getUint16(6);
+        const off3 = mView.getUint16(8);
+        assert.deepEqual(Array.from(merged.subarray(off2, off2 + newLookup0.length)), Array.from(newLookup0));
+        assert.deepEqual(Array.from(merged.subarray(off3, off3 + newLookup1.length)), Array.from(newLookup1));
+    });
+
+    await t.test('mergeLookupList throws if neither layout fits within uint16 offsets', () => {
+        const origList = new Uint8Array(65540);
+        const origView = new DataView(origList.buffer);
+        origView.setUint16(0, 1);
+        origView.setUint16(2, 65500);
+        assert.throws(
+            () => OTLayout.mergeLookupList(origList, [new Uint8Array(100)], [0]),
+            /uint16/i
+        );
+    });
+
     await t.test('compileGSUB Lookup Type 1 handles empty substitution map gracefully', () => {
         const bytes = OTLayout.compileGSUB(1, { substitutions: { missingA: 'missingB' } }, { zero: 1 });
         assert.ok(bytes instanceof Uint8Array);
