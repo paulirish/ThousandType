@@ -3,7 +3,7 @@ const { test, expect } = require('./helpers.js');
 test.describe('Custom Features Options', () => {
   test('Disable space grouping (space:null) prevents space grouping', async ({ page }) => {
     // Load with space disabled
-    await page.goto('http://localhost:3001/test-harness.html?features=space:null');
+    await page.goto('http://localhost:3001/tests/harness/test-harness.html?features=space:null');
     await page.waitForSelector('#dom-verification');
 
     // Try selecting "dgsp"
@@ -16,7 +16,7 @@ test.describe('Custom Features Options', () => {
 
   test('Disable underscore grouping (underscore:null) prevents underscore grouping', async ({ page }) => {
     // Load with underscore disabled
-    await page.goto('http://localhost:3001/test-harness.html?features=underscore:null');
+    await page.goto('http://localhost:3001/tests/harness/test-harness.html?features=underscore:null');
     await page.waitForSelector('#dom-verification');
 
     // Try selecting "calt"
@@ -29,7 +29,7 @@ test.describe('Custom Features Options', () => {
 
   test('Disable both groupings prevents default grouping', async ({ page }) => {
     // Load with both disabled
-    await page.goto('http://localhost:3001/test-harness.html?features=space:null,underscore:null');
+    await page.goto('http://localhost:3001/tests/harness/test-harness.html?features=space:null,underscore:null');
     await page.waitForSelector('#dom-verification');
 
     // Selecting default should also fail to group

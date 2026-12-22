@@ -4,7 +4,7 @@ test('New York font loads and works with patch', async ({ page }) => {
   test.skip(!hasFixture('test_fonts/srcfonts/New York/NewYorkExtraLarge-Regular.otf'), 'optional proprietary fixture not installed');
   // We need to encode the font path
   const fontPath = encodeURIComponent('test_fonts/srcfonts/New York/NewYorkExtraLarge-Regular.otf');
-  await page.goto(`http://localhost:3001/test-harness.html?font=${fontPath}&patch=1`);
+  await page.goto(`http://localhost:3001/tests/harness/test-harness.html?font=${fontPath}&patch=1`);
   
   // Wait for some time to see if it crashes or loads
   await page.waitForTimeout(2000);
@@ -22,7 +22,7 @@ test('New York font loads and works with patch', async ({ page }) => {
 test('New York font loads and works WITHOUT patch', async ({ page }) => {
   test.skip(!hasFixture('test_fonts/srcfonts/New York/NewYorkExtraLarge-Regular.otf'), 'optional proprietary fixture not installed');
   const fontPath = encodeURIComponent('test_fonts/srcfonts/New York/NewYorkExtraLarge-Regular.otf');
-  await page.goto(`http://localhost:3001/test-harness.html?font=${fontPath}&patch=0`);
+  await page.goto(`http://localhost:3001/tests/harness/test-harness.html?font=${fontPath}&patch=0`);
   
   await page.waitForTimeout(2000);
   const canvasLog = page.locator('#canvas-log');

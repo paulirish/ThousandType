@@ -4,7 +4,7 @@ test('bulk test diffs are non-zero for patched fonts', async ({ page }) => {
   // Increase timeout for this test as bulk testing can take time
   test.setTimeout(60000);
 
-  await page.goto('http://localhost:3001/test-harness.html');
+  await page.goto('http://localhost:3001/tests/harness/test-harness.html');
   await page.waitForSelector('#run-bulk-test');
 
   // Click the run bulk test button

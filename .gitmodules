@@ -1,12 +1,3 @@
-[submodule "digitgrouper"]
-	path = submodules/digitgrouper
-	url = https://github.com/sh1boot/digitgrouper/
-[submodule "submodules/fonttools"]
-	path = submodules/fonttools
-	url = https://github.com/fonttools/fonttools.git
 [submodule "submodules/opentype.js"]
 	path = submodules/opentype.js
 	url = https://github.com/opentypejs/opentype.js.git
-[submodule "submodules/harfbuzz"]
-	path = submodules/harfbuzz
-	url = https://github.com/harfbuzz/harfbuzz.git

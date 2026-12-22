@@ -153,7 +153,7 @@ async function patchWoff2() {
 
 In the browser, `pnpm run build` produces `dist/digitgrouper.js`, an IIFE that exposes
 `window.DigitGrouper`. It expects `opentype.js` (and optionally `wawoff2`) to be loaded as
-globals first. See [`test-harness.html`](test-harness.html) for an IIFE example, or
+globals first. See [`tests/harness/test-harness.html`](tests/harness/test-harness.html) for an IIFE example, or
 [`web/worker.js`](web/worker.js) for an ESM Web Worker setup.
 
 ### Options
@@ -225,14 +225,14 @@ Pushing a version tag (`vX.Y.Z` matching `extension/manifest.json`) triggers
    - `CWS_PUBLISHER_ID`
    - `CWS_EXTENSION_ID`
 
-`test-harness.html` is a manual testing page with a bulk mode. Run `pnpm run build`, serve
-the repo root (`python3 -m http.server 3001`) and open it.
+`tests/harness/test-harness.html` is a manual testing page with a bulk mode. Run `pnpm run build`, serve
+the repo root (`python3 -m http.server 3001`) and open `/tests/harness/test-harness.html`.
 
 Some E2E specs exercise proprietary fonts (SF Pro, New York) or a large local corpus. They
 skip automatically when those files aren't present in `test_fonts/srcfonts/`.
 
 This project follows red-green TDD. Every bug fix starts with a failing test. See
-[AGENTS.md](AGENTS.md) and [PLAN.md](PLAN.md).
+[AGENTS.md](AGENTS.md).
 
 ## Maintainer Notes: Vendored `opentype.js`
 

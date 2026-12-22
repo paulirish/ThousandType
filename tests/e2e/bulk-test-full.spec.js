@@ -5,7 +5,7 @@ test('bulk test processes all 257 fonts successfully under 90 seconds', async ({
   // We set a reasonable timeout (e.g. 90s), but we expect it to finish much faster (e.g. ~20-40s)
   test.setTimeout(90000);
 
-  await page.goto('http://localhost:3001/test-harness.html');
+  await page.goto('http://localhost:3001/tests/harness/test-harness.html');
   await page.waitForSelector('#run-bulk-test');
 
   const start = Date.now();

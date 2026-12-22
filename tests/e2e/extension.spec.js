@@ -65,7 +65,7 @@ test.describe('ThousandType Chrome Extension', () => {
     const fontPath = encodeURIComponent('test_fonts/Roboto-Regular.ttf');
     // Load with patch=0 so the page itself DOES NOT patch it.
     // The extension must intercept and patch it.
-    await page.goto(`http://localhost:3001/test-harness.html?font=${fontPath}&patch=0`);
+    await page.goto(`http://localhost:3001/tests/harness/test-harness.html?font=${fontPath}&patch=0`);
     
     // Select "dgsp" feature
     await page.selectOption('#choice', 'dgsp');

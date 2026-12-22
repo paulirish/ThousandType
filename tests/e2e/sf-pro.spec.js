@@ -3,7 +3,7 @@ const { test, expect, hasFixture } = require('./helpers.js');
 test('SF Pro Ultralight font loads and GROUPS digits', async ({ page }) => {
   test.skip(!hasFixture('test_fonts/srcfonts/SF - TrueType versions/SF Pro/sf-pro-display_ultralight.ttf'), 'optional proprietary fixture not installed');
   const fontPath = encodeURIComponent('test_fonts/srcfonts/SF - TrueType versions/SF Pro/sf-pro-display_ultralight.ttf');
-  await page.goto(`http://localhost:3001/test-harness.html?font=${fontPath}&patch=1`);
+  await page.goto(`http://localhost:3001/tests/harness/test-harness.html?font=${fontPath}&patch=1`);
   
   // Select "dgsp"
   await page.selectOption('#choice', 'dgsp');

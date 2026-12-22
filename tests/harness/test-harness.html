@@ -168,8 +168,8 @@
     letter-spacing: 0.5px;
   }
 </style>
-<script src="node_modules/opentype.js/dist/opentype.js"></script>
-<script src="node_modules/wawoff2/build/decompress_binding.js"></script>
+<script src="/node_modules/opentype.js/dist/opentype.js"></script>
+<script src="/node_modules/wawoff2/build/decompress_binding.js"></script>
 <script>
   (function() {
     const runtimeInit = new Promise(resolve => {
@@ -186,7 +186,7 @@
     };
   })();
 </script>
-<script src="dist/digitgrouper.js"></script>
+<script src="/dist/digitgrouper.js"></script>
 </head>
 <body>
 
@@ -251,7 +251,7 @@ const DEFAULT_OPEN_FONTS = [
 
 async function loadFontList() {
     try {
-        const res = await fetch('test_fonts/fonts.json');
+        const res = await fetch('/test_fonts/fonts.json');
         if (!res.ok) return DEFAULT_OPEN_FONTS;
         return await res.json();
     } catch (e) {
@@ -281,7 +281,7 @@ async function init() {
         fontChoiceSelect.value = fontParam;
         document.getElementById('patch-toggle').checked = patchParam;
 
-        const fontUrl = fontParam;
+        const fontUrl = fontParam.startsWith('/') ? fontParam : `/${fontParam}`;
         const response = await fetch(fontUrl);
         if (!response.ok) throw new Error(`Failed to fetch ${fontUrl}`);
         const buffer = await response.arrayBuffer();
@@ -714,7 +714,7 @@ async function runBulkTest() {
             cards.push({ card, fontNameDiv, diffDiv, comparisonGrid, font: f, index: i });
         }
 
-        const pool = new WorkerPool('patch-worker.js', 8);
+        const pool = new WorkerPool('/tests/harness/patch-worker.js', 8);
 
         // Process cards asynchronously with up to 8 concurrent tasks
         const tasks = cards.map(item => async () => {
@@ -723,7 +723,8 @@ async function runBulkTest() {
             fontNameDiv.textContent = `${font.name} (fetching...)`;
 
             try {
-                const fontRes = await fetch(font.path);
+                const fontPath = font.path.startsWith('/') ? font.path : `/${font.path}`;
+                const fontRes = await fetch(fontPath);
                 if (!fontRes.ok) throw new Error(`Fetch status ${fontRes.status}`);
                 const buffer = await fontRes.arrayBuffer();
 

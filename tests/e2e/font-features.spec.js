@@ -1,7 +1,7 @@
 const { test, expect } = require('./helpers.js');
 
 test('digit grouping infrastructure is present', async ({ page }) => {
-  await page.goto('http://localhost:3001/test-harness.html');
+  await page.goto('http://localhost:3001/tests/harness/test-harness.html');
   await page.waitForSelector('#dom-verification');
 
   const verificationHeader = await page.locator('.dom-panel h3').innerText();
@@ -9,7 +9,7 @@ test('digit grouping infrastructure is present', async ({ page }) => {
 });
 
 test('calt (Underscores) option works and detects underscores', async ({ page }) => {
-  await page.goto('http://localhost:3001/test-harness.html');
+  await page.goto('http://localhost:3001/tests/harness/test-harness.html');
   await page.waitForSelector('#dom-verification');
   
   // Select "calt"
@@ -22,7 +22,7 @@ test('calt (Underscores) option works and detects underscores', async ({ page })
 });
 
 test('dgsp (Spaces) option works and detects space grouping without underscores', async ({ page }) => {
-  await page.goto('http://localhost:3001/test-harness.html');
+  await page.goto('http://localhost:3001/tests/harness/test-harness.html');
   await page.waitForSelector('#dom-verification');
   
   // Select "dgsp"
@@ -35,7 +35,7 @@ test('dgsp (Spaces) option works and detects space grouping without underscores'
 });
 
 test('Default (no explicit css) option groups by default using calt (underscores)', async ({ page }) => {
-  await page.goto('http://localhost:3001/test-harness.html');
+  await page.goto('http://localhost:3001/tests/harness/test-harness.html');
   await page.waitForSelector('#dom-verification');
   
   // Select "default"
@@ -48,7 +48,7 @@ test('Default (no explicit css) option groups by default using calt (underscores
 });
 
 test('None (explicitly disabled) option does not group', async ({ page }) => {
-  await page.goto('http://localhost:3001/test-harness.html');
+  await page.goto('http://localhost:3001/tests/harness/test-harness.html');
   await page.waitForSelector('#dom-verification');
   
   // Select "none"

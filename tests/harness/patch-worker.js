@@ -1,6 +1,6 @@
 importScripts(
-    'node_modules/opentype.js/dist/opentype.js',
-    'dist/digitgrouper.js'
+    '/node_modules/opentype.js/dist/opentype.js',
+    '/dist/digitgrouper.js'
 );
 
 self.onmessage = function(e) {
