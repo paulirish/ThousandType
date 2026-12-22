@@ -102,6 +102,7 @@ async function buildSite() {
   ]);
 
   fs.copyFileSync(path.join(rootDir, 'web/index.html'), path.join(siteDir, 'index.html'));
+  fs.copyFileSync(path.join(rootDir, 'web/privacy.html'), path.join(siteDir, 'privacy.html'));
   fs.copyFileSync(path.join(rootDir, 'web/style.css'), path.join(siteDir, 'style.css'));
   fs.copyFileSync(path.join(rootDir, 'web/og-image.png'), path.join(siteDir, 'og-image.png'));
 

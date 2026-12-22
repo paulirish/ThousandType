@@ -1,0 +1,110 @@
+<!doctype html>
+<html lang="en">
+  <head>
+    <meta charset="utf-8" />
+    <meta name="viewport" content="width=device-width, initial-scale=1.0" />
+    <title>Privacy Policy — ThousandType Chrome Extension</title>
+    <link rel="canonical" href="https://paulirish.github.io/thousandtype/privacy.html" />
+    <link
+      rel="icon"
+      href="data:image/svg+xml,%3Csvg xmlns='http://www.w3.org/2000/svg' viewBox='0 0 24 24'%3E%3Crect x='2' y='4' width='3.2' height='14' rx='1.5' fill='%23111318'/%3E%3Crect x='7' y='15.5' width='4' height='2.5' rx='1' fill='%230d9488'/%3E%3Crect x='12.8' y='4' width='3.2' height='14' rx='1.5' fill='%23111318'/%3E%3Crect x='18' y='4' width='3.2' height='14' rx='1.5' fill='%23111318'/%3E%3C/svg%3E"
+    />
+    <style>
+      body {
+        margin: 0;
+        font-family: -apple-system, BlinkMacSystemFont, "Segoe UI", Roboto, sans-serif;
+        color: #111318;
+        background: #ffffff;
+        line-height: 1.65;
+      }
+      main {
+        max-width: 720px;
+        margin: 0 auto;
+        padding: 48px 24px 72px;
+      }
+      h1 {
+        font-size: 2rem;
+        letter-spacing: -0.02em;
+        margin-bottom: 0.25rem;
+      }
+      .updated {
+        color: #64748b;
+        font-size: 0.95rem;
+        margin-bottom: 2rem;
+      }
+      h2 {
+        font-size: 1.25rem;
+        margin-top: 2rem;
+        margin-bottom: 0.5rem;
+      }
+      p, li {
+        color: #334155;
+      }
+      a {
+        color: #0d9488;
+      }
+      .back {
+        display: inline-block;
+        margin-bottom: 1.5rem;
+        text-decoration: none;
+        font-size: 0.95rem;
+      }
+    </style>
+  </head>
+  <body>
+    <main>
+      <a class="back" href="./">← Back to ThousandType</a>
+      <h1>Privacy Policy for ThousandType</h1>
+      <p class="updated">Last updated: December 22, 2026</p>
+
+      <p>
+        ThousandType is a Chrome extension that automatically patches web fonts in your browser so
+        long numbers render with visual digit grouping (for example, <code>1234567</code> displays
+        as <code>1_234_567</code>) without modifying the underlying page text.
+      </p>
+
+      <h2>Data Collection</h2>
+      <p>
+        ThousandType does <strong>not</strong> collect, store, sell, or transmit any personal data,
+        browsing history, cookies, form inputs, or page text to the developer or any third party.
+        The extension contains no analytics, telemetry, ads, or remote tracking.
+      </p>
+
+      <h2>How Network Requests Work</h2>
+      <p>
+        When you visit a webpage, the extension inspects stylesheets and programmatic
+        <code>FontFace</code> declarations on that page to find web font files. To bypass browser
+        cross-origin restrictions during font patching, the extension's background service worker
+        fetches only the font files and cross-origin <code>@font-face</code> stylesheets directly
+        referenced by the page you are visiting, directly from their original servers.
+      </p>
+      <p>
+        Those font and stylesheet bytes are processed locally in your browser using JavaScript and
+        bundled WebAssembly (<code>wawoff2</code>) and are never sent to any external server.
+      </p>
+
+      <h2>Local Storage</h2>
+      <p>
+        To avoid re-patching the same web font on every page load, ThousandType caches up to 50
+        patched font binaries locally inside the extension's browser <code>IndexedDB</code>
+        (<code>ThousandTypeCache</code>). This cache never leaves your device and is automatically
+        deleted if you uninstall the extension or clear extension storage.
+      </p>
+
+      <h2>Third-Party Services</h2>
+      <p>This extension does not use any third-party analytics, authentication, or backend services.</p>
+
+      <h2>Changes to This Policy</h2>
+      <p>
+        If ThousandType's privacy practices change in a future release, this page will be updated
+        with the revised date and details.
+      </p>
+
+      <h2>Contact</h2>
+      <p>
+        Questions or privacy concerns can be submitted via
+        <a href="https://github.com/paulirish/ThousandType/issues">GitHub Issues</a>.
+      </p>
+    </main>
+  </body>
+</html>
