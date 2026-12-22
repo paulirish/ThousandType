@@ -105,14 +105,14 @@ async function buildSite() {
   fs.copyFileSync(path.join(rootDir, 'web/style.css'), path.join(siteDir, 'style.css'));
   fs.copyFileSync(path.join(rootDir, 'web/og-image.png'), path.join(siteDir, 'og-image.png'));
 
-  const fontsDir = path.join(rootDir, 'fonts');
+  const fontsDir = path.join(rootDir, 'web/fonts');
   for (const file of fs.readdirSync(fontsDir)) {
     if (file.endsWith('.ttf')) {
       fs.copyFileSync(path.join(fontsDir, file), path.join(siteFontsDir, file));
     }
   }
   fs.copyFileSync(
-    path.join(rootDir, 'test_fonts/Roboto-Regular.ttf'),
+    path.join(rootDir, 'tests/fonts/Roboto-Regular.ttf'),
     path.join(siteFontsDir, 'Roboto-Regular.ttf')
   );
   console.log('Static web app built to site/.');
@@ -145,7 +145,7 @@ async function build() {
     });
 
     await esbuild.build({
-      entryPoints: [path.resolve(__dirname, '../bin/thousandtype.js')],
+      entryPoints: [path.resolve(__dirname, '../src/cli.js')],
       bundle: true,
       external: ['wawoff2'],
       outfile: path.resolve(__dirname, '../dist/cli.js'),

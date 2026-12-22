@@ -20,11 +20,11 @@ function getGlyphByName(font, name) {
 }
 
 test('isFontMonospaced detection across real, synthetic, and degenerate fonts', () => {
-    const roboto = opentype.parse(readFontBuffer('test_fonts/Roboto-Regular.ttf'));
+    const roboto = opentype.parse(readFontBuffer('tests/fonts/Roboto-Regular.ttf'));
     assert.equal(DigitGrouper.isFontMonospaced(roboto), false);
     assert.equal(DigitGrouper.isFontMonospaced(roboto), false);
 
-    const monoTtf = opentype.parse(makeMonospaceTTF(readFontBuffer('test_fonts/Changa-Regular.ttf'), 600));
+    const monoTtf = opentype.parse(makeMonospaceTTF(readFontBuffer('tests/fonts/Changa-Regular.ttf'), 600));
     assert.equal(DigitGrouper.isFontMonospaced(monoTtf), true);
 
     const monoCff = opentype.parse(makeSyntheticFont({ monospace: true, cellWidth: 600 }));
@@ -50,7 +50,7 @@ test('isFontMonospaced detection across real, synthetic, and degenerate fonts', 
 
 test('Non-terminal monospace TTF with existing GPOS merges pinch lookups and builds scaled underscore composite', () => {
     const cellWidth = 600;
-    const rawMono = makeMonospaceTTF(readFontBuffer('test_fonts/Changa-Regular.ttf'), cellWidth);
+    const rawMono = makeMonospaceTTF(readFontBuffer('tests/fonts/Changa-Regular.ttf'), cellWidth);
     const origFont = opentype.parse(rawMono);
     const origGposLen = origFont.tables.gpos.lookups.length;
     const origUnderscoreIdx = origFont.charToGlyphIndex('_');
@@ -86,7 +86,7 @@ test('Non-terminal monospace TTF with existing GPOS merges pinch lookups and bui
 });
 
 test('Non-terminal monospace TTF without existing GPOS creates GPOS table', () => {
-    const rawMonoNoGpos = makeMonospaceTTF(readFontBuffer('test_fonts/sub5.ttf'), 600);
+    const rawMonoNoGpos = makeMonospaceTTF(readFontBuffer('tests/fonts/sub5.ttf'), 600);
     assert.ok(!getTableTags(rawMonoNoGpos).includes('GPOS'));
 
     const patched = DigitGrouper.patchFont(rawMonoNoGpos);
@@ -127,7 +127,7 @@ test('Non-terminal monospace CFF scales underscore path and compiles GPOS pinch 
 });
 
 test('Monospace GPOS merge failure fallback & feature validation', async (t) => {
-    const rawMono = makeMonospaceTTF(readFontBuffer('test_fonts/Changa-Regular.ttf'), 600);
+    const rawMono = makeMonospaceTTF(readFontBuffer('tests/fonts/Changa-Regular.ttf'), 600);
     const originalParse = opentype.parse;
     t.after(() => { opentype.parse = originalParse; });
 
@@ -179,7 +179,7 @@ test('Monospace terminal mode generates shifted glyphs, updates post names, and 
     const digits = ['zero', 'one', 'two', 'three', 'four', 'five', 'six', 'seven', 'eight', 'nine'];
 
     for (const [label, raw] of [
-        ['TTF (monospaced Changa-Regular)', makeMonospaceTTF(readFontBuffer('test_fonts/Changa-Regular.ttf'), cellWidth)],
+        ['TTF (monospaced Changa-Regular)', makeMonospaceTTF(readFontBuffer('tests/fonts/Changa-Regular.ttf'), cellWidth)],
         ['CFF (synthetic monospace)', makeSyntheticFont({ monospace: true, cellWidth })]
     ]) {
         await t.test(label, () => {

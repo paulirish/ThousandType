@@ -1,11 +1,16 @@
 const { execSync } = require('child_process');
+const os = require('os');
 const path = require('path');
 const fs = require('fs');
 
+const UPSTREAM_REPO = 'https://github.com/opentypejs/opentype.js.git';
+const UPSTREAM_COMMIT = '5d65b6dcfab5115f90d375f8ba6b7942fdaa0138';
+
 async function main() {
   const args = process.argv.slice(2);
-  let ref = 'current'; // Default to building the current working tree as-is
+  let ref = 'patched';
   let outdir = path.resolve(__dirname, '../third_party/opentype.js/dist');
+  let srcDir = null;
 
   for (let i = 0; i < args.length; i++) {
     if (args[i] === '--ref' && args[i + 1]) {
@@ -14,78 +19,40 @@ async function main() {
     } else if (args[i] === '--outdir' && args[i + 1]) {
       outdir = path.resolve(args[i + 1]);
       i++;
+    } else if (args[i] === '--src' && args[i + 1]) {
+      srcDir = path.resolve(args[i + 1]);
+      i++;
     }
   }
 
-  const submodulePath = path.resolve(__dirname, '../submodules/opentype.js');
-
-  if (!fs.existsSync(submodulePath)) {
-    console.error(`Submodule path not found: ${submodulePath}`);
-    process.exit(1);
-  }
-
-  // Get current state of the submodule
-  let currentRef = null;
-  try {
-    const branchName = execSync('git -C "' + submodulePath + '" symbolic-ref --short -q HEAD', { encoding: 'utf8' }).trim();
-    currentRef = branchName || execSync('git -C "' + submodulePath + '" rev-parse HEAD', { encoding: 'utf8' }).trim();
-  } catch (err) {
-    currentRef = execSync('git -C "' + submodulePath + '" rev-parse HEAD', { encoding: 'utf8' }).trim();
-  }
-
-  const shouldCheckout = ref !== 'current' && ref !== currentRef;
-  let didStash = false;
+  const patchPath = path.resolve(__dirname, '../third_party/opentype.js/patches.patch');
+  const tempRoot = srcDir ? null : fs.mkdtempSync(path.join(os.tmpdir(), 'opentype-build-'));
+  const workDir = srcDir || path.join(tempRoot, 'opentype.js');
 
   try {
-    if (shouldCheckout) {
-      // Check if there are uncommitted changes in the submodule
-      const status = execSync('git -C "' + submodulePath + '" status --porcelain', { encoding: 'utf8' }).trim();
-      if (status.length > 0) {
-        console.log('[build-opentype] Uncommitted changes detected in submodule. Stashing temporarily...');
-        execSync(`git -C "${submodulePath}" stash -u -q`);
-        didStash = true;
+    if (!srcDir) {
+      console.log(`[build-opentype] Cloning upstream opentype.js (${UPSTREAM_COMMIT.slice(0, 7)})...`);
+      execSync(`git clone --quiet "${UPSTREAM_REPO}" "${workDir}"`, { stdio: 'inherit' });
+      execSync(`git -C "${workDir}" checkout --quiet "${UPSTREAM_COMMIT}"`, { stdio: 'inherit' });
+      if (ref !== 'master') {
+        console.log('[build-opentype] Applying third_party/opentype.js/patches.patch...');
+        execSync(`git -C "${workDir}" am --quiet "${patchPath}"`, { stdio: 'inherit' });
       }
-
-      console.log(`[build-opentype] Temporarily checking out submodule at ref: "${ref}"...`);
-      execSync(`git -C "${submodulePath}" checkout -q "${ref}"`);
-    } else {
-      console.log(`[build-opentype] Building current submodule state (on branch/ref "${currentRef}")...`);
+      execSync(`pnpm --dir "${workDir}" install --frozen-lockfile`, { stdio: 'inherit' });
     }
 
-    console.log(`[build-opentype] Compiling opentype.js...`);
-    execSync(`pnpm --dir "${submodulePath}" build`, { stdio: 'inherit' });
+    console.log('[build-opentype] Compiling opentype.js...');
+    execSync(`pnpm --dir "${workDir}" build`, { stdio: 'inherit' });
 
     console.log(`[build-opentype] Copying built bundles to: ${outdir}`);
     fs.mkdirSync(outdir, { recursive: true });
-    
-    fs.copyFileSync(
-      path.join(submodulePath, 'dist/opentype.js'),
-      path.join(outdir, 'opentype.js')
-    );
-    fs.copyFileSync(
-      path.join(submodulePath, 'dist/opentype.mjs'),
-      path.join(outdir, 'opentype.module.js')
-    );
+    fs.copyFileSync(path.join(workDir, 'dist/opentype.js'), path.join(outdir, 'opentype.js'));
+    fs.copyFileSync(path.join(workDir, 'dist/opentype.mjs'), path.join(outdir, 'opentype.module.js'));
 
     console.log('[build-opentype] Build and copy successful!');
   } finally {
-    // Restore original state if we changed it
-    if (shouldCheckout) {
-      console.log(`[build-opentype] Restoring submodule to original ref: "${currentRef}"...`);
-      try {
-        execSync(`git -C "${submodulePath}" checkout -q "${currentRef}"`);
-      } catch (err) {
-        console.error(`Warning: Failed to restore submodule to original ref: ${err.message}`);
-      }
-    }
-
-    if (didStash) {
-      console.log('[build-opentype] Restoring stashed changes in submodule...');
-      try {
-        execSync(`git -C "${submodulePath}" stash pop -q`);
-      } catch (err) {
-        console.error(`Warning: Failed to restore stashed changes: ${err.message}`);
-      }
+    if (tempRoot) {
+      fs.rmSync(tempRoot, { recursive: true, force: true });
     }
   }
 }

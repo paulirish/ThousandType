@@ -15,7 +15,7 @@ const {
 const { formatShaped } = require('./helpers/shaper.js');
 
 test('TrueType hinting, outlines, reqFeatureIndex, and lookup preservation', async (t) => {
-    for (const relPath of ['test_fonts/Roboto-Regular.ttf', 'test_fonts/Changa-Regular.ttf']) {
+    for (const relPath of ['tests/fonts/Roboto-Regular.ttf', 'tests/fonts/Changa-Regular.ttf']) {
         await t.test(relPath, () => {
             const raw = readFontBuffer(relPath);
             const origFont = opentype.parse(raw);
@@ -64,7 +64,7 @@ test('TrueType hinting, outlines, reqFeatureIndex, and lookup preservation', asy
 });
 
 test('patchTTFBinary creates GSUB when font has no GSUB table', async () => {
-    const rawNoGsub = stripTables(readFontBuffer('test_fonts/sub5.ttf'), ['GSUB']);
+    const rawNoGsub = stripTables(readFontBuffer('tests/fonts/sub5.ttf'), ['GSUB']);
     assert.ok(!getTableTags(rawNoGsub).includes('GSUB'));
 
     const patched = DigitGrouper.patchFont(rawNoGsub);
@@ -79,7 +79,7 @@ test('patchTTFBinary creates GSUB when font has no GSUB table', async () => {
 });
 
 test('TTF without underscore glyph falls back to gapSize for thsp.sep3_underscore', () => {
-    const raw = readFontBuffer('test_fonts/sub5.ttf');
+    const raw = readFontBuffer('tests/fonts/sub5.ttf');
     const origFont = opentype.parse(raw);
     assert.equal(origFont.charToGlyphIndex('_'), 0, 'sub5.ttf should lack underscore glyph');
 
@@ -98,7 +98,7 @@ test('TTF without underscore glyph falls back to gapSize for thsp.sep3_underscor
 
 test('Monospace TTF without underscore glyph writes empty thsp.sep3_underscore instead of .notdef composite', () => {
     const { makeMonospaceTTF } = require('./helpers/font-fixtures.js');
-    const rawMono = makeMonospaceTTF(readFontBuffer('test_fonts/sub5.ttf'), 600);
+    const rawMono = makeMonospaceTTF(readFontBuffer('tests/fonts/sub5.ttf'), 600);
     const origFont = opentype.parse(rawMono);
     assert.equal(origFont.charToGlyphIndex('_'), 0, 'sub5.ttf should lack underscore glyph');
 
@@ -116,7 +116,7 @@ test('Monospace TTF without underscore glyph writes empty thsp.sep3_underscore i
 });
 
 test('rebuildGlyfAndLoca pads odd-length underscore glyph in format-1 loca', async () => {
-    const raw = readFontBuffer('test_fonts/Changa-Regular.ttf');
+    const raw = readFontBuffer('tests/fonts/Changa-Regular.ttf');
     const parsed = SFNT.parseDirectory(raw);
     const font = opentype.parse(raw);
     const underscoreIdx = font.charToGlyphIndex('_');
@@ -185,12 +185,12 @@ test('rebuildGlyfAndLoca pads odd-length underscore glyph in format-1 loca', asy
 
 test('Apple AAT and variable metrics tables are stripped during binary TTF patching', async () => {
     const wawoff2 = require('wawoff2');
-    const dec = await wawoff2.decompress(new Uint8Array(readFontBuffer('test_fonts/roboto-subset.woff2')));
+    const dec = await wawoff2.decompress(new Uint8Array(readFontBuffer('tests/fonts/roboto-subset.woff2')));
     const robotoVarBuf = dec.buffer.slice(dec.byteOffset, dec.byteOffset + dec.byteLength);
     const robotoParsed = SFNT.parseDirectory(robotoVarBuf);
     const hvarBytes = new Uint8Array(robotoVarBuf, robotoParsed.tableMap['HVAR'].offset, robotoParsed.tableMap['HVAR'].length);
 
-    const raw = readFontBuffer('test_fonts/sub5.ttf');
+    const raw = readFontBuffer('tests/fonts/sub5.ttf');
     const mockData = new Uint8Array([0, 1, 2, 3]);
     const withExtra = replaceTables(raw, {
         feat: mockData,
@@ -216,13 +216,13 @@ test('Apple AAT and variable metrics tables are stripped during binary TTF patch
 
 test('gvar table patching handles real variable WOFF2 and synthetic short/long offsets', async (t) => {
     const wawoff2 = require('wawoff2');
-    const dec = await wawoff2.decompress(new Uint8Array(readFontBuffer('test_fonts/roboto-subset.woff2')));
+    const dec = await wawoff2.decompress(new Uint8Array(readFontBuffer('tests/fonts/roboto-subset.woff2')));
     const robotoVarBuf = dec.buffer.slice(dec.byteOffset, dec.byteOffset + dec.byteLength);
     const robotoParsed = SFNT.parseDirectory(robotoVarBuf);
     const fvarBytes = new Uint8Array(robotoVarBuf, robotoParsed.tableMap['fvar'].offset, robotoParsed.tableMap['fvar'].length);
 
     await t.test('real variable font roboto-subset.woff2', async () => {
-        const patched = await DigitGrouper.patchFontAsync(readFontBuffer('test_fonts/roboto-subset.woff2'));
+        const patched = await DigitGrouper.patchFontAsync(readFontBuffer('tests/fonts/roboto-subset.woff2'));
         const patchedFont = opentype.parse(patched);
         const parsed = SFNT.parseDirectory(patched);
 
@@ -241,7 +241,7 @@ test('gvar table patching handles real variable WOFF2 and synthetic short/long o
         ['long 32-bit offsets without sharedTuples', { longOffsets: true, includeSharedTuples: false }]
     ]) {
         await t.test(`synthetic gvar: ${label}`, () => {
-            const raw = readFontBuffer('test_fonts/sub5.ttf');
+            const raw = readFontBuffer('tests/fonts/sub5.ttf');
             const origFont = opentype.parse(raw);
             const origCount = origFont.glyphs.length;
             const gvarBytes = makeSyntheticGvarTable(origCount, opts);
@@ -280,7 +280,7 @@ test('gvar table patching handles real variable WOFF2 and synthetic short/long o
 });
 
 test('GSUB v1.1 (with FeatureVariations) preserves original lookups cleanly', async (t) => {
-    const raw = readFontBuffer('test_fonts/sub5.ttf');
+    const raw = readFontBuffer('tests/fonts/sub5.ttf');
     const origFont = opentype.parse(raw);
     const origLookupsCount = origFont.tables.gsub.lookups.length;
     const parsed = SFNT.parseDirectory(raw);
@@ -301,7 +301,7 @@ test('GSUB v1.1 (with FeatureVariations) preserves original lookups cleanly', as
 });
 
 test('rebuildGlyfAndLoca falls back cleanly when loca format 0 offsets overflow', (t) => {
-    const raw = readFontBuffer('test_fonts/sub5.ttf');
+    const raw = readFontBuffer('tests/fonts/sub5.ttf');
     const originalParse = opentype.parse;
     const validFont = originalParse(raw);
     const numGlyphs = validFont.glyphs.length;
@@ -340,7 +340,7 @@ test('rebuildGlyfAndLoca falls back cleanly when loca format 0 offsets overflow'
 });
 
 test('rebuildPostTable guards against truncated and out-of-bounds post tables', async (t) => {
-    const raw = readFontBuffer('test_fonts/sub5.ttf');
+    const raw = readFontBuffer('tests/fonts/sub5.ttf');
     const originalParse = opentype.parse;
     t.after(() => { opentype.parse = originalParse; });
 
@@ -369,7 +369,7 @@ test('rebuildPostTable guards against truncated and out-of-bounds post tables', 
 
 test('renameSuffix renames family, preferredFamily, fullName, and postScriptName safely', async (t) => {
     await t.test('hyphenated PostScript name on Roboto-Regular.ttf', () => {
-        const raw = readFontBuffer('test_fonts/Roboto-Regular.ttf');
+        const raw = readFontBuffer('tests/fonts/Roboto-Regular.ttf');
         const orig = opentype.parse(raw);
         const platform = orig.names.windows ? 'windows' : (orig.names.macintosh ? 'macintosh' : 'unicode');
         const origFamily = orig.names[platform].fontFamily.en;
@@ -390,7 +390,7 @@ test('renameSuffix renames family, preferredFamily, fullName, and postScriptName
     });
 
     await t.test('preferredFamily on sub5.ttf', () => {
-        const raw = readFontBuffer('test_fonts/sub5.ttf');
+        const raw = readFontBuffer('tests/fonts/sub5.ttf');
         const orig = opentype.parse(raw);
         const origPref = orig.names.windows.preferredFamily.en;
         const patched = DigitGrouper.patchFont(raw, { renameSuffix: 'TT' });
@@ -411,7 +411,7 @@ test('renameSuffix renames family, preferredFamily, fullName, and postScriptName
     });
 
     await t.test('empty/short origFamily avoids negative substring underflow', () => {
-        const raw = readFontBuffer('test_fonts/sub5.ttf');
+        const raw = readFontBuffer('tests/fonts/sub5.ttf');
         const originalParse = opentype.parse;
         const font = originalParse(raw);
         for (const p of ['unicode', 'macintosh', 'windows']) {

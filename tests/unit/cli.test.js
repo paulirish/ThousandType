@@ -8,7 +8,7 @@ const opentype = require('opentype.js');
 const { readFontBuffer, makeMonospaceTTF } = require('./helpers/font-fixtures.js');
 
 const ROOT = path.resolve(__dirname, '../..');
-const CLI = path.join(ROOT, 'bin/thousandtype.js');
+const CLI = path.join(ROOT, 'src/cli.js');
 
 function run(args) {
     return spawnSync(process.execPath, [CLI, ...args], { encoding: 'utf8' });
@@ -32,7 +32,7 @@ test('CLI: no inputs exits non-zero with usage', () => {
 
 test('CLI: patches a proportional TTF, renames family with TT suffix, writes next to --out-dir', () => {
     const out = tmpDir();
-    const res = run([path.join(ROOT, 'test_fonts/Roboto-Regular.ttf'), '--out-dir', out]);
+    const res = run([path.join(ROOT, 'tests/fonts/Roboto-Regular.ttf'), '--out-dir', out]);
     assert.equal(res.status, 0, res.stderr);
 
     const outFile = path.join(out, 'Roboto-Regular-TT.ttf');
@@ -46,7 +46,7 @@ test('CLI: patches a proportional TTF, renames family with TT suffix, writes nex
 test('CLI: monospace fonts default to terminal mode; --no-terminal opts out', () => {
     const dir = tmpDir();
     const monoPath = path.join(dir, 'Mono.ttf');
-    fs.writeFileSync(monoPath, Buffer.from(makeMonospaceTTF(readFontBuffer('test_fonts/Roboto-Regular.ttf'), 600)));
+    fs.writeFileSync(monoPath, Buffer.from(makeMonospaceTTF(readFontBuffer('tests/fonts/Roboto-Regular.ttf'), 600)));
 
     const auto = run([monoPath, '--out-dir', path.join(dir, 'auto')]);
     assert.equal(auto.status, 0, auto.stderr);
@@ -62,7 +62,7 @@ test('CLI: monospace fonts default to terminal mode; --no-terminal opts out', ()
 
 test('CLI: --suffix and --no-rename control the family name', () => {
     const dir = tmpDir();
-    const input = path.join(ROOT, 'test_fonts/Roboto-Regular.ttf');
+    const input = path.join(ROOT, 'tests/fonts/Roboto-Regular.ttf');
 
     const custom = run([input, '--suffix', 'Grouped', '--out-dir', dir]);
     assert.equal(custom.status, 0, custom.stderr);
@@ -78,7 +78,7 @@ test('CLI: --suffix and --no-rename control the family name', () => {
 test('CLI: --no-rename without --out-dir does not overwrite the input file', () => {
     const dir = tmpDir();
     const input = path.join(dir, 'Roboto-Regular.ttf');
-    fs.copyFileSync(path.join(ROOT, 'test_fonts/Roboto-Regular.ttf'), input);
+    fs.copyFileSync(path.join(ROOT, 'tests/fonts/Roboto-Regular.ttf'), input);
     const origBytes = fs.readFileSync(input);
 
     const res = run([input, '--no-rename']);
@@ -92,7 +92,7 @@ test('CLI: --no-rename without --out-dir does not overwrite the input file', () 
 
 test('CLI: WOFF2 input is written as an installable TTF', () => {
     const dir = tmpDir();
-    const res = run([path.join(ROOT, 'test_fonts/Roboto-Regular.woff2'), '--out-dir', dir]);
+    const res = run([path.join(ROOT, 'tests/fonts/Roboto-Regular.woff2'), '--out-dir', dir]);
     assert.equal(res.status, 0, res.stderr);
     const outFile = path.join(dir, 'Roboto-Regular-TT.ttf');
     assert.ok(fs.existsSync(outFile));

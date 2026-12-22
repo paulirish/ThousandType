@@ -3,13 +3,13 @@ const path = require('path');
 const { test: base, expect } = require('@playwright/test');
 
 const DEFAULT_OPEN_FONTS = [
-  { name: 'sample (Default)', path: 'test_fonts/sample.otf' },
-  { name: 'Roboto Regular', path: 'test_fonts/Roboto-Regular.ttf' },
-  { name: 'Roboto Regular (WOFF2)', path: 'test_fonts/Roboto-Regular.woff2' },
-  { name: 'Roboto Variable Subset (WOFF2)', path: 'test_fonts/roboto-subset.woff2' },
-  { name: 'Changa Regular', path: 'test_fonts/Changa-Regular.ttf' },
-  { name: 'Fira Sans Medium (WOFF)', path: 'test_fonts/FiraSansMedium.woff' },
-  { name: 'sub5', path: 'test_fonts/sub5.ttf' }
+  { name: 'sample (Default)', path: 'tests/fonts/sample.otf' },
+  { name: 'Roboto Regular', path: 'tests/fonts/Roboto-Regular.ttf' },
+  { name: 'Roboto Regular (WOFF2)', path: 'tests/fonts/Roboto-Regular.woff2' },
+  { name: 'Roboto Variable Subset (WOFF2)', path: 'tests/fonts/roboto-subset.woff2' },
+  { name: 'Changa Regular', path: 'tests/fonts/Changa-Regular.ttf' },
+  { name: 'Fira Sans Medium (WOFF)', path: 'tests/fonts/FiraSansMedium.woff' },
+  { name: 'sub5', path: 'tests/fonts/sub5.ttf' }
 ];
 
 function hasFixture(relPath) {
@@ -27,8 +27,8 @@ const test = base.extend({
     page.on('pageerror', err => {
       throw new Error(`Uncaught page error: ${err.stack || err.message}`);
     });
-    if (!hasFixture('test_fonts/fonts.json')) {
-      await page.route('**/test_fonts/fonts.json', route =>
+    if (!hasFixture('tests/fonts/fonts.json')) {
+      await page.route('**/tests/fonts/fonts.json', route =>
         route.fulfill({
           status: 200,
           contentType: 'application/json',

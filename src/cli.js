@@ -130,7 +130,7 @@ async function main(argv) {
         return 2;
     }
 
-    const DigitGrouper = require('../src/digitgrouper.js');
+    const DigitGrouper = require('./digitgrouper.js');
     const opentype = require('opentype.js');
     const opts = {
         outDir: values['out-dir'],

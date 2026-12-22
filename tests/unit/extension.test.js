@@ -5,7 +5,7 @@ const path = require('node:path');
 const opentype = require('opentype.js');
 
 const EXTENSION_SRC_DIR = path.resolve(__dirname, '../../extension/src');
-const SUB5_FONT_PATH = path.resolve(__dirname, '../../test_fonts/sub5.ttf');
+const SUB5_FONT_PATH = path.resolve(__dirname, '../../tests/fonts/sub5.ttf');
 
 const MANAGED_GLOBALS = [
   'indexedDB',

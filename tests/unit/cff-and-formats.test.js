@@ -7,7 +7,7 @@ const SFNT = require('../../src/sfnt.js');
 const { readFontBuffer, makeSyntheticFont, replaceTables } = require('./helpers/font-fixtures.js');
 
 test('CFF OTF font (sample.otf) retains CFF outlines, FontBBox, and hhea/post metrics', () => {
-    const raw = readFontBuffer('test_fonts/sample.otf');
+    const raw = readFontBuffer('tests/fonts/sample.otf');
     const origFont = opentype.parse(raw);
     assert.equal(origFont.outlinesFormat, 'cff');
 
@@ -76,7 +76,7 @@ test('CFF serialization handles large fontBBox and reconstructs SFNT checksums',
 });
 
 test('ensureCffGlyphNames handles font with undefined glyphNames without crashing', (t) => {
-    const raw = readFontBuffer('test_fonts/sub5.ttf');
+    const raw = readFontBuffer('tests/fonts/sub5.ttf');
     const originalParse = opentype.parse;
     const font = originalParse(raw);
     delete font.glyphNames;
@@ -92,7 +92,7 @@ test('ensureCffGlyphNames handles font with undefined glyphNames without crashin
 });
 
 test('WOFF1 font (FiraSansMedium.woff) patches into valid CFF font with grouping GSUB', () => {
-    const raw = readFontBuffer('test_fonts/FiraSansMedium.woff');
+    const raw = readFontBuffer('tests/fonts/FiraSansMedium.woff');
     const patched = DigitGrouper.patchFont(raw);
     const parsed = SFNT.parseDirectory(patched);
     assert.ok(parsed);
@@ -103,7 +103,7 @@ test('WOFF1 font (FiraSansMedium.woff) patches into valid CFF font with grouping
 });
 
 test('WOFF2 support: bypass by default, recompress when requested, reject corrupt buffers', async (t) => {
-    const raw = readFontBuffer('test_fonts/Roboto-Regular.woff2');
+    const raw = readFontBuffer('tests/fonts/Roboto-Regular.woff2');
 
     await t.test('default bypasses WOFF2 recompression', async () => {
         const patched = await DigitGrouper.patchFontAsync(raw);
@@ -132,7 +132,7 @@ test('WOFF2 support: bypass by default, recompress when requested, reject corrup
 
 test('Icon fonts and digit-less fonts are returned byte-for-byte untouched', async (t) => {
     await t.test('Google Material Icons WOFF2 is skipped untouched', async () => {
-        const raw = readFontBuffer('test_fonts/googlematerialicons.woff2');
+        const raw = readFontBuffer('tests/fonts/googlematerialicons.woff2');
         const patched = await DigitGrouper.patchFontAsync(raw);
         assert.deepEqual(new Uint8Array(patched), new Uint8Array(raw));
     });
@@ -179,7 +179,7 @@ function buildStatWithMaxRange() {
 }
 
 test('STAT table rangeMaxValue 0x7fffffff parses and serializes without 16.16 overflow', async () => {
-    const woff2 = readFontBuffer('test_fonts/roboto-subset.woff2');
+    const woff2 = readFontBuffer('tests/fonts/roboto-subset.woff2');
     const decompressed = await wawoff2.decompress(new Uint8Array(woff2));
     const baseSfnt = decompressed.buffer.slice(decompressed.byteOffset, decompressed.byteOffset + decompressed.byteLength);
     const sfntBuf = replaceTables(baseSfnt, { STAT: buildStatWithMaxRange() });

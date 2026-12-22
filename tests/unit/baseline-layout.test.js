@@ -22,7 +22,7 @@ const glyphMap = {
 };
 
 // Use Changa-Regular.ttf since it contains GSUB, GPOS, and GDEF tables
-const baseFontBuf = fs.readFileSync(path.join(__dirname, '../../test_fonts/Changa-Regular.ttf'));
+const baseFontBuf = fs.readFileSync(path.join(__dirname, '../../tests/fonts/Changa-Regular.ttf'));
 
 // Helpers to inject/parse GSUB/GPOS/GDEF tables
 function injectTable(buffer, tag, tableData) {

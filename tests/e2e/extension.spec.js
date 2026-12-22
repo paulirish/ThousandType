@@ -19,8 +19,8 @@ test.describe('ThousandType Chrome Extension', () => {
         '--disable-setuid-sandbox'
       ]
     });
-    if (!hasFixture('test_fonts/fonts.json')) {
-      await context.route('**/test_fonts/fonts.json', route =>
+    if (!hasFixture('tests/fonts/fonts.json')) {
+      await context.route('**/tests/fonts/fonts.json', route =>
         route.fulfill({
           status: 200,
           contentType: 'application/json',
@@ -62,7 +62,7 @@ test.describe('ThousandType Chrome Extension', () => {
   });
 
   test('should patch programmatic FontFace loads', async () => {
-    const fontPath = encodeURIComponent('test_fonts/Roboto-Regular.ttf');
+    const fontPath = encodeURIComponent('tests/fonts/Roboto-Regular.ttf');
     // Load with patch=0 so the page itself DOES NOT patch it.
     // The extension must intercept and patch it.
     await page.goto(`http://localhost:3001/tests/harness/test-harness.html?font=${fontPath}&patch=0`);

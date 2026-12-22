@@ -1,7 +1,7 @@
 # opentype.js Patches
 
 ThousandType vendors a patched build of `opentype.js` in `third_party/opentype.js/dist/`.
-The canonical patch series lives in [third_party/opentype.js/patches.patch](../third_party/opentype.js/patches.patch) (a `git format-patch` mbox exported from the local `patched` branch of `submodules/opentype.js` on top of pinned upstream `master`, commit `5d65b6d`).
+The canonical patch series lives in [third_party/opentype.js/patches.patch](../third_party/opentype.js/patches.patch) (a `git format-patch` mbox on top of upstream `opentypejs/opentype.js` commit `5d65b6dcfab5115f90d375f8ba6b7942fdaa0138`).
 See [Maintainer Notes: Vendored `opentype.js`](../README.md#maintainer-notes-vendored-opentypejs) in `README.md` for replay, export, and rebuild commands.
 
 ## Summary of Patches

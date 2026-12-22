@@ -240,18 +240,18 @@
 
 <script>
 const DEFAULT_OPEN_FONTS = [
-  { name: 'sample (Default)', path: 'test_fonts/sample.otf' },
-  { name: 'Roboto Regular', path: 'test_fonts/Roboto-Regular.ttf' },
-  { name: 'Roboto Regular (WOFF2)', path: 'test_fonts/Roboto-Regular.woff2' },
-  { name: 'Roboto Variable Subset (WOFF2)', path: 'test_fonts/roboto-subset.woff2' },
-  { name: 'Changa Regular', path: 'test_fonts/Changa-Regular.ttf' },
-  { name: 'Fira Sans Medium (WOFF)', path: 'test_fonts/FiraSansMedium.woff' },
-  { name: 'sub5', path: 'test_fonts/sub5.ttf' }
+  { name: 'sample (Default)', path: 'tests/fonts/sample.otf' },
+  { name: 'Roboto Regular', path: 'tests/fonts/Roboto-Regular.ttf' },
+  { name: 'Roboto Regular (WOFF2)', path: 'tests/fonts/Roboto-Regular.woff2' },
+  { name: 'Roboto Variable Subset (WOFF2)', path: 'tests/fonts/roboto-subset.woff2' },
+  { name: 'Changa Regular', path: 'tests/fonts/Changa-Regular.ttf' },
+  { name: 'Fira Sans Medium (WOFF)', path: 'tests/fonts/FiraSansMedium.woff' },
+  { name: 'sub5', path: 'tests/fonts/sub5.ttf' }
 ];
 
 async function loadFontList() {
     try {
-        const res = await fetch('/test_fonts/fonts.json');
+        const res = await fetch('/tests/fonts/fonts.json');
         if (!res.ok) return DEFAULT_OPEN_FONTS;
         return await res.json();
     } catch (e) {
@@ -274,7 +274,7 @@ async function init() {
 
         // Parse URL parameters
         const urlParams = new URLSearchParams(window.location.search);
-        const fontParam = urlParams.get('font') || 'test_fonts/sample.otf';
+        const fontParam = urlParams.get('font') || 'tests/fonts/sample.otf';
         const patchParam = urlParams.get('patch') !== '0'; // default to true
 
         // Update UI controls to match URL params

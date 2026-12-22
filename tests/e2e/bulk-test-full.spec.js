@@ -1,7 +1,7 @@
 const { test, expect, hasFixture } = require('./helpers.js');
 
 test('bulk test processes all 257 fonts successfully under 90 seconds', async ({ page }) => {
-  test.skip(!hasFixture('test_fonts/srcfonts') || !hasFixture('test_fonts/fonts.json'), 'optional 257-font bulk corpus not installed');
+  test.skip(!hasFixture('tests/fonts/srcfonts') || !hasFixture('tests/fonts/fonts.json'), 'optional 257-font bulk corpus not installed');
   // We set a reasonable timeout (e.g. 90s), but we expect it to finish much faster (e.g. ~20-40s)
   test.setTimeout(90000);
 

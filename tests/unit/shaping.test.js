@@ -14,7 +14,7 @@ const DGSP_ONLY = ['-calt', '+dgsp'];
 const NONE = ['-calt', '-dgsp'];
 
 test('Proportional TTF shaping (Roboto-Regular & Changa-Regular)', async (t) => {
-    for (const fontPath of ['test_fonts/Roboto-Regular.ttf', 'test_fonts/Changa-Regular.ttf']) {
+    for (const fontPath of ['tests/fonts/Roboto-Regular.ttf', 'tests/fonts/Changa-Regular.ttf']) {
         await t.test(fontPath, async () => {
             const raw = readFontBuffer(fontPath);
             const origFont = opentype.parse(raw);
@@ -102,7 +102,7 @@ test('Proportional TTF shaping (Roboto-Regular & Changa-Regular)', async (t) => 
 });
 
 test('Feature option configurations shape as configured', async () => {
-    const raw = readFontBuffer('test_fonts/Changa-Regular.ttf');
+    const raw = readFontBuffer('tests/fonts/Changa-Regular.ttf');
 
     // Custom feature mapping
     {
@@ -148,7 +148,7 @@ test('Feature option configurations shape as configured', async () => {
 test('CFF OTF, WOFF1, and Variable WOFF2 shaping', async () => {
     // sample.otf (CFF OTF)
     {
-        const patched = DigitGrouper.patchFont(readFontBuffer('test_fonts/sample.otf'));
+        const patched = DigitGrouper.patchFont(readFontBuffer('tests/fonts/sample.otf'));
         const shaper = await createShaper(patched);
         assert.equal(shaper.formatShaped('123456789', CALT_ONLY), '123_456_789');
         assert.equal(shaper.formatShaped('123456789', DGSP_ONLY), '123 456 789');
@@ -157,17 +157,17 @@ test('CFF OTF, WOFF1, and Variable WOFF2 shaping', async () => {
         assert.equal(shaper.formatShaped('120250101', CALT_ONLY), '120_250_101');
     }
 
-    // test_fonts/FiraSansMedium.woff (WOFF1 CFF)
+    // tests/fonts/FiraSansMedium.woff (WOFF1 CFF)
     {
-        const patched = DigitGrouper.patchFont(readFontBuffer('test_fonts/FiraSansMedium.woff'));
+        const patched = DigitGrouper.patchFont(readFontBuffer('tests/fonts/FiraSansMedium.woff'));
         const shaper = await createShaper(patched);
         assert.equal(shaper.formatShaped('123456789', CALT_ONLY), '123_456_789');
         assert.equal(shaper.formatShaped('123456789', DGSP_ONLY), '123 456 789');
     }
 
-    // test_fonts/roboto-subset.woff2 (Variable WOFF2, post v3.0)
+    // tests/fonts/roboto-subset.woff2 (Variable WOFF2, post v3.0)
     {
-        const rawWoff2 = readFontBuffer('test_fonts/roboto-subset.woff2');
+        const rawWoff2 = readFontBuffer('tests/fonts/roboto-subset.woff2');
         const wawoff2 = require('wawoff2');
         const decompressed = await wawoff2.decompress(new Uint8Array(rawWoff2));
         const origFont = opentype.parse(decompressed.buffer.slice(decompressed.byteOffset, decompressed.byteOffset + decompressed.byteLength));
@@ -188,8 +188,8 @@ test('Monospace GPOS pinching shaping (TTF and CFF)', async (t) => {
     const halfGap = Math.round(gap / 2);
 
     const fonts = [
-        ['monospaced Changa-Regular.ttf', makeMonospaceTTF(readFontBuffer('test_fonts/Changa-Regular.ttf'), cellWidth)],
-        ['monospaced sub5.ttf', makeMonospaceTTF(readFontBuffer('test_fonts/sub5.ttf'), cellWidth)],
+        ['monospaced Changa-Regular.ttf', makeMonospaceTTF(readFontBuffer('tests/fonts/Changa-Regular.ttf'), cellWidth)],
+        ['monospaced sub5.ttf', makeMonospaceTTF(readFontBuffer('tests/fonts/sub5.ttf'), cellWidth)],
         ['synthetic CFF monospace', makeSyntheticFont({ monospace: true, cellWidth })]
     ];
 
@@ -235,7 +235,7 @@ test('Monospace GPOS pinching shaping (TTF and CFF)', async (t) => {
 test('Monospace Terminal mode shaping (TTF and CFF)', async (t) => {
     const cellWidth = 600;
     const fonts = [
-        ['monospaced Changa-Regular.ttf', makeMonospaceTTF(readFontBuffer('test_fonts/Changa-Regular.ttf'), cellWidth)],
+        ['monospaced Changa-Regular.ttf', makeMonospaceTTF(readFontBuffer('tests/fonts/Changa-Regular.ttf'), cellWidth)],
         ['synthetic CFF monospace', makeSyntheticFont({ monospace: true, cellWidth })]
     ];
 
@@ -318,7 +318,7 @@ test('Monospace Terminal mode shaping (TTF and CFF)', async (t) => {
 // round 8-digit numbers such as 10000000 or 12500000, leaving them ungrouped.
 // Fix needs month/day validity (01-12 / 01-31) in buildDateAvoidanceLookup.
 test.skip('8-digit round numbers that look like invalid dates are still grouped', async () => {
-    const patched = DigitGrouper.patchFont(readFontBuffer('test_fonts/Roboto-Regular.ttf'));
+    const patched = DigitGrouper.patchFont(readFontBuffer('tests/fonts/Roboto-Regular.ttf'));
     const shaper = await createShaper(patched);
     for (const [input, expected] of [['10000000', '10_000_000'], ['12500000', '12_500_000'], ['20000000', '20_000_000']]) {
         assert.equal(shaper.formatShaped(input, CALT_ONLY), expected);

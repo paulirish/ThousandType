@@ -22,7 +22,7 @@ function getGlyphByName(font, name) {
 }
 
 test('Supplemental compatibility: NewYorkExtraLarge-Regular.otf CFF patching & shaping', async (t) => {
-    const fontPath = path.join(ROOT_DIR, 'test_fonts/srcfonts/New York/NewYorkExtraLarge-Regular.otf');
+    const fontPath = path.join(ROOT_DIR, 'tests/fonts/srcfonts/New York/NewYorkExtraLarge-Regular.otf');
     if (!requireOptionalFixture(t, fontPath)) return;
 
     const origBuf = readFontBuffer(fontPath);
@@ -44,7 +44,7 @@ test('Supplemental compatibility: NewYorkExtraLarge-Regular.otf CFF patching & s
 });
 
 test('Supplemental compatibility: SF Pro vertical metrics and hinting preservation', async (t) => {
-    const fontPath = path.join(ROOT_DIR, 'test_fonts/srcfonts/SF - TrueType versions/SF Pro/sf-pro-text_ultralight.ttf');
+    const fontPath = path.join(ROOT_DIR, 'tests/fonts/srcfonts/SF - TrueType versions/SF Pro/sf-pro-text_ultralight.ttf');
     if (!requireOptionalFixture(t, fontPath)) return;
 
     const origBuf = readFontBuffer(fontPath);
@@ -64,7 +64,7 @@ test('Supplemental compatibility: SF Pro vertical metrics and hinting preservati
 });
 
 test('Supplemental compatibility: SF Pro semibold italic crash guard and terminal GSUB fallback', async (t) => {
-    const fontPath = path.join(ROOT_DIR, 'test_fonts/srcfonts/SF - TrueType versions/SF Pro/sf-pro-text_semibold-italic.ttf');
+    const fontPath = path.join(ROOT_DIR, 'tests/fonts/srcfonts/SF - TrueType versions/SF Pro/sf-pro-text_semibold-italic.ttf');
     if (!requireOptionalFixture(t, fontPath)) return;
 
     const realArrayBuffer = readFontBuffer(fontPath);
@@ -97,7 +97,7 @@ test('Supplemental compatibility: SF Pro semibold italic crash guard and termina
 });
 
 test('Supplemental compatibility: Roboto-Black.ttf preserves hinting and outlines format', async (t) => {
-    const fontPath = path.join(ROOT_DIR, 'test_fonts/srcfonts/Roboto-Black.ttf');
+    const fontPath = path.join(ROOT_DIR, 'tests/fonts/srcfonts/Roboto-Black.ttf');
     if (!requireOptionalFixture(t, fontPath)) return;
 
     const origBuf = readFontBuffer(fontPath);
@@ -127,12 +127,12 @@ test('Supplemental compatibility: Roboto-Black.ttf preserves hinting and outline
 });
 
 test('Supplemental compatibility: DroidSansMono.ttf and SF-Mono-Regular.otf (monospace GPOS & terminal)', async (t) => {
-    const droidPath = path.join(ROOT_DIR, 'test_fonts/srcfonts/DroidSansMono.ttf');
-    const sfMonoPath = path.join(ROOT_DIR, 'test_fonts/srcfonts/SF Mono/SF-Mono-Regular.otf');
+    const droidPath = path.join(ROOT_DIR, 'tests/fonts/srcfonts/DroidSansMono.ttf');
+    const sfMonoPath = path.join(ROOT_DIR, 'tests/fonts/srcfonts/SF Mono/SF-Mono-Regular.otf');
     if (!requireOptionalFixture(t, droidPath)) return;
     if (!requireOptionalFixture(t, sfMonoPath)) return;
 
-    const robotoFont = opentype.parse(readFontBuffer('test_fonts/Roboto-Regular.ttf'));
+    const robotoFont = opentype.parse(readFontBuffer('tests/fonts/Roboto-Regular.ttf'));
     assert.equal(DigitGrouper.isFontMonospaced(robotoFont), false);
 
     const droidBuf = readFontBuffer(droidPath);

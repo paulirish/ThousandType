@@ -1,9 +1,9 @@
 const { test, expect, hasFixture } = require('./helpers.js');
 
 test('Roboto Black font loads and GROUPS digits', async ({ page }) => {
-  test.skip(!hasFixture('test_fonts/srcfonts/Roboto-Black.ttf'), 'optional fixture not installed');
+  test.skip(!hasFixture('tests/fonts/srcfonts/Roboto-Black.ttf'), 'optional fixture not installed');
   page.on('console', msg => console.log('BROWSER LOG:', msg.text()));
-  const fontPath = encodeURIComponent('test_fonts/srcfonts/Roboto-Black.ttf');
+  const fontPath = encodeURIComponent('tests/fonts/srcfonts/Roboto-Black.ttf');
   await page.goto(`http://localhost:3001/tests/harness/test-harness.html?font=${fontPath}&patch=1`);
   
   // Select "dgsp"
@@ -17,7 +17,7 @@ test('Roboto Black font loads and GROUPS digits', async ({ page }) => {
 
 test('Roboto Regular font loads and GROUPS digits', async ({ page }) => {
   page.on('console', msg => console.log('BROWSER LOG:', msg.text()));
-  const fontPath = encodeURIComponent('test_fonts/Roboto-Regular.ttf');
+  const fontPath = encodeURIComponent('tests/fonts/Roboto-Regular.ttf');
   await page.goto(`http://localhost:3001/tests/harness/test-harness.html?font=${fontPath}&patch=1`);
 
   // Select "dgsp"
@@ -30,7 +30,7 @@ test('Roboto Regular font loads and GROUPS digits', async ({ page }) => {
 
 test('Roboto Variable subset font loads and GROUPS digits with visible underscores', async ({ page }) => {
   page.on('console', msg => console.log('BROWSER LOG:', msg.text()));
-  const fontPath = encodeURIComponent('test_fonts/roboto-subset.woff2');
+  const fontPath = encodeURIComponent('tests/fonts/roboto-subset.woff2');
   await page.goto(`http://localhost:3001/tests/harness/test-harness.html?font=${fontPath}&patch=1&weight=bold`);
   
   // Select "calt"

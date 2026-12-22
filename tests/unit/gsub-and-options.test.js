@@ -59,7 +59,7 @@ test('Error handling & GSUB parameter validation', async (t) => {
 });
 
 test('Custom, disabled, and clashing feature tags configure GSUB features cleanly', () => {
-    const raw = readFontBuffer('test_fonts/Roboto-Regular.ttf');
+    const raw = readFontBuffer('tests/fonts/Roboto-Regular.ttf');
     const origFont = opentype.parse(raw);
     const origCalt = origFont.tables.gsub.features.find(f => f.tag === 'calt');
     const origCaltLookups = origCalt ? origCalt.feature.lookupListIndexes : [];
@@ -109,7 +109,7 @@ test('Custom, disabled, and clashing feature tags configure GSUB features cleanl
 });
 
 test('GSUB merge failure falls back to clean GSUB in normal and terminal modes', async (t) => {
-    const raw = readFontBuffer('test_fonts/sub5.ttf');
+    const raw = readFontBuffer('tests/fonts/sub5.ttf');
     const originalParse = opentype.parse;
     t.after(() => { opentype.parse = originalParse; });
 
@@ -160,7 +160,7 @@ test('GSUB merge failure falls back to clean GSUB in normal and terminal modes',
 });
 
 test('Patched font defines zero-width thsp.ignore_capture glyph', () => {
-    const raw = readFontBuffer('test_fonts/sub5.ttf');
+    const raw = readFontBuffer('tests/fonts/sub5.ttf');
     const patched = DigitGrouper.patchFont(raw);
     const font = opentype.parse(patched);
 
@@ -175,14 +175,14 @@ test('Patched font defines zero-width thsp.ignore_capture glyph', () => {
 
 test('patchFont is idempotent and skips already-patched fonts (post v2, post v3, CFF, and terminal monospace)', async (t) => {
     await t.test('post v2.0 TTF (Roboto-Regular.ttf)', () => {
-        const raw = readFontBuffer('test_fonts/Roboto-Regular.ttf');
+        const raw = readFontBuffer('tests/fonts/Roboto-Regular.ttf');
         const once = DigitGrouper.patchFont(raw, { renameSuffix: 'TT' });
         const twice = DigitGrouper.patchFont(once, { renameSuffix: 'TT' });
         assert.equal(twice, once, 'second patch should return the exact input buffer untouched');
     });
 
     await t.test('monospace terminal TTF (FiraCode-Variable.ttf) does not stack GPOS or double-rename', () => {
-        const raw = readFontBuffer('fonts/FiraCode-Variable.ttf');
+        const raw = readFontBuffer('web/fonts/FiraCode-Variable.ttf');
         const once = DigitGrouper.patchFont(raw, {
             terminal: true,
             renameSuffix: 'TT',
@@ -194,14 +194,14 @@ test('patchFont is idempotent and skips already-patched fonts (post v2, post v3,
     });
 
     await t.test('post v3.0 TTF without glyph names (roboto-subset.woff2)', async () => {
-        const raw = readFontBuffer('test_fonts/roboto-subset.woff2');
+        const raw = readFontBuffer('tests/fonts/roboto-subset.woff2');
         const once = await DigitGrouper.patchFontAsync(raw, { renameSuffix: 'TT' });
         const twice = await DigitGrouper.patchFontAsync(once, { renameSuffix: 'TT' });
         assert.equal(twice, once, 'post v3.0 font without glyph names must still be detected via GSUB');
     });
 
     await t.test('CFF OTF (sample.otf)', () => {
-        const raw = readFontBuffer('test_fonts/sample.otf');
+        const raw = readFontBuffer('tests/fonts/sample.otf');
         const once = DigitGrouper.patchFont(raw, { renameSuffix: 'TT' });
         const twice = DigitGrouper.patchFont(once, { renameSuffix: 'TT' });
         assert.equal(twice, once);

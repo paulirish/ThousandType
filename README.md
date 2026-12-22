@@ -229,7 +229,7 @@ Pushing a version tag (`vX.Y.Z` matching `extension/manifest.json`) triggers
 the repo root (`python3 -m http.server 3001`) and open `/tests/harness/test-harness.html`.
 
 Some E2E specs exercise proprietary fonts (SF Pro, New York) or a large local corpus. They
-skip automatically when those files aren't present in `test_fonts/srcfonts/`.
+skip automatically when those files aren't present in `tests/fonts/srcfonts/`.
 
 This project follows red-green TDD. Every bug fix starts with a failing test. See
 [AGENTS.md](AGENTS.md).
@@ -238,7 +238,7 @@ This project follows red-green TDD. Every bug fix starts with a failing test. Se
 
 To achieve fast CFF serialization and subroutines support, this repository vendors a custom patched build of `opentype.js` in `third_party/opentype.js/`.
 
-The source of truth for our patches is stored in `third_party/opentype.js/patches.patch` on top of the clean upstream `opentypejs/opentype.js` commit pinned by `submodules/opentype.js` (`master`). Local edits are built from a `patched` branch inside `submodules/opentype.js`; keep the submodule pointer itself pinned to upstream `master` so fresh clones stay fetchable.
+The source of truth for our patches is `third_party/opentype.js/patches.patch` on top of upstream `opentypejs/opentype.js` commit `5d65b6dcfab5115f90d375f8ba6b7942fdaa0138`.
 
 ### Viewing patches
 Inspect `third_party/opentype.js/patches.patch` for the source diff, or print the compiled output diff against clean upstream:
@@ -247,29 +247,26 @@ pnpm run opentype:diff-upstream
 ```
 
 ### Making changes to the fork
-1. In `submodules/opentype.js/`, switch to the `patched` branch (on a fresh clone, create it from the pinned upstream commit and replay the saved commits):
+1. Clone upstream `opentype.js` at the pinned commit and replay the saved patch series:
    ```bash
-   git -C submodules/opentype.js checkout -b patched
-   git -C submodules/opentype.js am ../../third_party/opentype.js/patches.patch
+   git clone https://github.com/opentypejs/opentype.js.git /tmp/opentype.js
+   git -C /tmp/opentype.js checkout -b patched 5d65b6dcfab5115f90d375f8ba6b7942fdaa0138
+   git -C /tmp/opentype.js am "$PWD/third_party/opentype.js/patches.patch"
    ```
-2. Make source edits inside `submodules/opentype.js/` and commit them on `patched`.
-3. Export the updated patch file (excluding local pnpm metadata):
+2. Make source edits inside `/tmp/opentype.js` and commit them on `patched`.
+3. Export the updated patch file:
    ```bash
-   git -C submodules/opentype.js format-patch --stdout --no-numbered --no-signature master..patched -- . ':!pnpm-lock.yaml' ':!pnpm-workspace.yaml' > third_party/opentype.js/patches.patch
+   git -C /tmp/opentype.js format-patch --stdout --no-numbered --no-signature 5d65b6dcfab5115f90d375f8ba6b7942fdaa0138..patched -- . ':!pnpm-lock.yaml' ':!pnpm-workspace.yaml' > third_party/opentype.js/patches.patch
    ```
-4. Compile and update vendored files in `third_party/`:
+4. Compile and update vendored files in `third_party/` (clones into a temp dir, applies `patches.patch`, and builds):
    ```bash
    pnpm run opentype:build-patched
    ```
-5. Rebuild the browser and extension bundles:
+5. Rebuild the library, CLI, studio, and extension bundles:
    ```bash
    pnpm run build
    ```
-6. (Optional) Temporarily restore `third_party/` to clean upstream for testing:
-   ```bash
-   pnpm run opentype:build-upstream
-   ```
-7. Commit `third_party/opentype.js/patches.patch` and the updated files in `third_party/opentype.js/dist/` in the main repo (leave the `submodules/opentype.js` pointer on upstream `master`).
+6. Commit `third_party/opentype.js/patches.patch` and the updated files in `third_party/opentype.js/dist/`.
 
 ## 🧬 Lineage & credits
 
@@ -302,7 +299,7 @@ Font-based digit grouping has a great lineage:
 | [sh1boot/digitgrouper](https://github.com/sh1boot/digitgrouper) | V2 FontForge patcher, GPOS/GSUB design, `--terminal` mode |
 | [opentype.js](https://github.com/opentypejs/opentype.js) | Font parsing & CFF serialization (MIT) |
 | [wawoff2](https://github.com/fontello/wawoff2) | WebAssembly WOFF2 decompression/compression |
-| [test_fonts/LICENSES.md](test_fonts/LICENSES.md) | Open licenses for all committed test & demo fonts |
+| [tests/fonts/LICENSES.md](tests/fonts/LICENSES.md) | Open licenses for all committed test & demo fonts |
 
 ## 🏛️ License
 

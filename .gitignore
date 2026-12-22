@@ -1,7 +1,7 @@
 node_modules
-test_fonts/srcfonts
-test_fonts/fonts.json
-test_fonts/DG
+tests/fonts/srcfonts
+tests/fonts/fonts.json
+tests/fonts/DG
 test-results
 *.log
 extension/dist

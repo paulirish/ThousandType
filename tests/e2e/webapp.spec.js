@@ -154,24 +154,24 @@ test.describe('ThousandType static web app', () => {
     await expect(page.locator('#studio-stage')).toHaveAttribute('data-build-state', 'ready');
 
     // Upload CFF .otf
-    await page.setInputFiles('#font-file-input', path.resolve(__dirname, '../../test_fonts/sample.otf'));
+    await page.setInputFiles('#font-file-input', path.resolve(__dirname, '../../tests/fonts/sample.otf'));
     await expect(page.locator('#download-btn')).toHaveText('Download Roboto TT.otf');
     await expect(page.locator('#studio-stage')).toHaveAttribute('data-build-state', 'ready');
     await expect(page.locator('#font-select')).toHaveValue('__custom__');
 
     // Upload WOFF2 (lazy-loads decompress-only woff2.js)
-    await page.setInputFiles('#font-file-input', path.resolve(__dirname, '../../test_fonts/Roboto-Regular.woff2'));
+    await page.setInputFiles('#font-file-input', path.resolve(__dirname, '../../tests/fonts/Roboto-Regular.woff2'));
     await expect(page.locator('#download-btn')).toHaveText('Download Roboto TT.ttf');
     await expect(page.locator('#studio-stage')).toHaveAttribute('data-build-state', 'ready');
 
     // Upload non-preset custom font (Changa-Regular.ttf)
-    await page.setInputFiles('#font-file-input', path.resolve(__dirname, '../../test_fonts/Changa-Regular.ttf'));
+    await page.setInputFiles('#font-file-input', path.resolve(__dirname, '../../tests/fonts/Changa-Regular.ttf'));
     await expect(page.locator('#download-btn')).toHaveText('Download Changa TT.ttf');
     await expect(page.locator('#studio-stage')).toHaveAttribute('data-build-state', 'ready');
     await expect(page.locator('#font-select')).toHaveValue('__custom__');
 
     // Upload icon font -> shows alert, preserves previous non-preset custom font & select option
-    await page.setInputFiles('#font-file-input', path.resolve(__dirname, '../../test_fonts/googlematerialicons.woff2'));
+    await page.setInputFiles('#font-file-input', path.resolve(__dirname, '../../tests/fonts/googlematerialicons.woff2'));
     await expect(page.locator('#patcher-error')).toBeVisible();
     await expect(page.locator('#patcher-error-text')).toContainText('icon font');
     await expect(page.locator('#download-btn')).toBeEnabled();

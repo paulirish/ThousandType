@@ -4,11 +4,11 @@ const { performance } = require('perf_hooks');
 const DigitGrouper = require('../src/digitgrouper.js');
 
 const FONTS = [
-    { name: 'Roboto Black (TTF)', path: 'test_fonts/srcfonts/Roboto-Black.ttf', async: false },
-    { name: 'Droid Sans Mono (TTF Mono)', path: 'test_fonts/srcfonts/DroidSansMono.ttf', async: false },
-    { name: 'SF Mono Regular (CFF OTF)', path: 'test_fonts/srcfonts/SF Mono/SF-Mono-Regular.otf', async: false },
-    { name: 'Roboto Regular (WOFF2, No Recompress)', path: 'test_fonts/Roboto-Regular.woff2', async: true, options: { recompress: false } },
-    { name: 'Roboto Regular (WOFF2, Forced Recompress)', path: 'test_fonts/Roboto-Regular.woff2', async: true, options: { recompress: true } }
+    { name: 'Roboto Black (TTF)', path: 'tests/fonts/srcfonts/Roboto-Black.ttf', async: false },
+    { name: 'Droid Sans Mono (TTF Mono)', path: 'tests/fonts/srcfonts/DroidSansMono.ttf', async: false },
+    { name: 'SF Mono Regular (CFF OTF)', path: 'tests/fonts/srcfonts/SF Mono/SF-Mono-Regular.otf', async: false },
+    { name: 'Roboto Regular (WOFF2, No Recompress)', path: 'tests/fonts/Roboto-Regular.woff2', async: true, options: { recompress: false } },
+    { name: 'Roboto Regular (WOFF2, Forced Recompress)', path: 'tests/fonts/Roboto-Regular.woff2', async: true, options: { recompress: true } }
 ];
 
 const ITERATIONS = 10;
