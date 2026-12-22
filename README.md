@@ -5,7 +5,7 @@
 
 ![Before and after: the same numbers rendered with and without ThousandType, in a proportional font and in a terminal](docs/images/before-after.png)
 
-**[Try the live demo →](https://paulirish.github.io/ThousandType/)**
+**[Try the live demo →](https://paulirish.github.io/thousandtype/)**
 
 ## Why
 
@@ -107,7 +107,7 @@ node bin/thousandtype.js ~/Downloads/JetBrainsMono-*.ttf -o patched/
    - **kitty, WezTerm, Ghostty:** on by default.
    - Terminals that don't shape text at all, like Alacritty, won't show the grouping.
 
-Don't want to install anything? The [demo page](https://paulirish.github.io/ThousandType/#patch-your-font)
+Don't want to install anything? The [web studio](https://paulirish.github.io/thousandtype/#patch)
 patches fonts locally in your browser and lets you download the result.
 
 ### CLI options
@@ -154,7 +154,8 @@ async function patchWoff2() {
 
 In the browser, `pnpm run build` produces `dist/digitgrouper.js`, an IIFE that exposes
 `window.DigitGrouper`. It expects `opentype.js` (and optionally `wawoff2`) to be loaded as
-globals first. See [`demo/index.html`](demo/index.html) for a working setup.
+globals first. See [`test-harness.html`](test-harness.html) for an IIFE example, or
+[`web/worker.js`](web/worker.js) for an ESM Web Worker setup.
 
 ### Options
 
@@ -207,10 +208,23 @@ Hinting, metrics and everything else stay byte-for-byte intact, and a typical fo
 
 ```bash
 pnpm install
+pnpm run build            # builds dist/, extension/dist/, and the web studio in site/
+pnpm run pack:extension   # packages extension runtime files into dist/thousandtype-extension.zip
 pnpm test                 # unit tests (node:test)
-pnpm run test:playwright  # builds, then runs E2E tests incl. the extension
-pnpm run build:demo       # builds the GitHub Pages demo into _site/
+pnpm run test:playwright  # builds, then runs E2E tests (studio, harness, and extension)
 ```
+
+### Releasing the extension
+
+Pushing a version tag (`vX.Y.Z` matching `extension/manifest.json`) triggers
+[`.github/workflows/release-extension.yml`](.github/workflows/release-extension.yml):
+
+1. Builds and validates `extension/`, runs unit tests, and attaches `thousandtype-extension.zip` to a GitHub Release.
+2. Optionally uploads and publishes to the Chrome Web Store API v2 via Google Cloud Workload Identity Federation (OIDC, no long-lived refresh tokens) once these GitHub repository variables are configured:
+   - `CWS_WIF_PROVIDER`
+   - `CWS_SERVICE_ACCOUNT`
+   - `CWS_PUBLISHER_ID`
+   - `CWS_EXTENSION_ID`
 
 `test-harness.html` is a manual testing page with a bulk mode. Run `pnpm run build`, serve
 the repo root (`python3 -m http.server 3001`) and open it.
@@ -280,6 +294,8 @@ Font-based digit grouping has a great lineage:
    Brings `digitgrouper`'s OpenType design to pure JavaScript + WebAssembly so fonts can be
    patched on the fly in a Chrome extension (no Python or FontForge needed) as well as via a
    Node CLI for terminal and editor fonts.
+
+**Companion project:** Also check out [ChromaType](https://paulirish.github.io/chromatype/) ([GitHub](https://github.com/paulirish/chromatype)), which uses OpenType `COLR`/`CPAL` + `GSUB` rules to bake zero-JS syntax highlighting for 7 languages directly into monospace fonts.
 
 | Project / Tool | Role |
 | --- | --- |

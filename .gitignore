@@ -6,8 +6,8 @@ test-results
 *.log
 extension/dist
 /dist
+/site
 /patched/
 extension-corp/
 .env
 .env.*
-_site

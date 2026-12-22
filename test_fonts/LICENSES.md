@@ -15,7 +15,13 @@ committed; drop them into `test_fonts/srcfonts/` locally and those specs will ru
 | `FiraSansMedium.woff` | Fira Sans OT 3.001, Mozilla / Carrois | Apache-2.0 (per name table) | [mozilla/Fira](https://github.com/mozilla/Fira) |
 | `Scheherazade-Bold.ttf` | Scheherazade 2.100, SIL International | OFL-1.1 | [SIL: Scheherazade](https://software.sil.org/scheherazade/) |
 | `googlematerialicons.woff2` | Material Icons | Apache-2.0 | [google/material-design-icons](https://github.com/google/material-design-icons) |
-| `../demo/fonts/JetBrainsMono-Regular.ttf` | JetBrains Mono 2.304 | OFL-1.1 ([license](../demo/fonts/JetBrainsMono-OFL.txt)) | [JetBrains/JetBrainsMono](https://github.com/JetBrains/JetBrainsMono) |
+| `../fonts/FiraCode-Variable.ttf` | Fira Code | OFL-1.1 ([license](../fonts/OFL.txt)) | [tonsky/FiraCode](https://github.com/tonsky/FiraCode) |
+| `../fonts/IBMPlexMono-Regular.ttf` | IBM Plex Mono | OFL-1.1 ([license](../fonts/OFL.txt)) | [IBM/plex](https://github.com/IBM/plex) |
+| `../fonts/Inconsolata-Variable.ttf` | Inconsolata | OFL-1.1 ([license](../fonts/OFL.txt)) | [googlefonts/Inconsolata](https://github.com/googlefonts/Inconsolata) |
+| `../fonts/JetBrainsMono-Regular.ttf` | JetBrains Mono | OFL-1.1 ([license](../fonts/OFL.txt)) | [JetBrains/JetBrainsMono](https://github.com/JetBrains/JetBrainsMono) |
+| `../fonts/NotoSerif-Regular.ttf` | Noto Serif | OFL-1.1 ([license](../fonts/OFL.txt)) | [notofonts/latin-greek-cyrillic](https://github.com/notofonts/latin-greek-cyrillic) |
+| `../fonts/RobotoMono-Variable.ttf` | Roboto Mono | Apache-2.0 | [googlefonts/RobotoMono](https://github.com/googlefonts/RobotoMono) |
+| `../fonts/SourceCodePro-Variable.ttf` | Source Code Pro | OFL-1.1 ([license](../fonts/OFL.txt)) | [adobe-fonts/source-code-pro](https://github.com/adobe-fonts/source-code-pro) |
 
 Fonts under OFL-1.1 may be used, modified and redistributed with software, but not
 sold on their own. Patched derivatives produced by ThousandType for testing remain under

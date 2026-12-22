@@ -16,6 +16,108 @@ const browserGlobalsPlugin = {
   }
 };
 
+const workerSkipWawoff2Plugin = {
+  name: 'worker-skip-wawoff2',
+  setup(build) {
+    build.onResolve({ filter: /^wawoff2$/ }, () => ({
+      path: 'wawoff2',
+      namespace: 'empty-wawoff2'
+    }));
+    build.onLoad({ filter: /.*/, namespace: 'empty-wawoff2' }, () => ({
+      contents: 'module.exports = null;',
+      loader: 'js'
+    }));
+  }
+};
+
+const wawoff2WorkerPlugin = {
+  name: 'wawoff2-worker-esm',
+  setup(build) {
+    build.onResolve({ filter: /^(fs|path)$/ }, args => ({
+      path: args.path,
+      namespace: 'node-stub'
+    }));
+    build.onLoad({ filter: /.*/, namespace: 'node-stub' }, () => ({
+      contents: 'module.exports = {};',
+      loader: 'js'
+    }));
+    build.onLoad({ filter: /decompress_binding\.js$/ }, args => {
+      let code = fs.readFileSync(args.path, 'utf8');
+      code = code.replaceAll(
+        'typeof importScripts==="function"',
+        '(typeof importScripts==="function"||typeof self==="object")'
+      );
+      code = code.replaceAll(
+        'if(!wasmBinary&&(ENVIRONMENT_IS_WEB||ENVIRONMENT_IS_WORKER)){',
+        'if(!wasmBinary&&(ENVIRONMENT_IS_WEB||ENVIRONMENT_IS_WORKER)&&!isDataURI(wasmBinaryFile)){'
+      );
+      code += '\nif(typeof module!=="undefined"){module["exports"]=Module;}\n';
+      return { contents: code, loader: 'js' };
+    });
+  }
+};
+
+async function buildSite() {
+  const rootDir = path.resolve(__dirname, '..');
+  const siteDir = path.join(rootDir, 'site');
+  const siteFontsDir = path.join(siteDir, 'fonts');
+  fs.rmSync(siteDir, { recursive: true, force: true });
+  fs.mkdirSync(siteFontsDir, { recursive: true });
+
+  await Promise.all([
+    esbuild.build({
+      entryPoints: [path.join(rootDir, 'web/app.js')],
+      bundle: true,
+      minify: true,
+      outfile: path.join(siteDir, 'app.js'),
+      platform: 'browser',
+      target: ['chrome111', 'firefox125', 'safari17'],
+      format: 'esm',
+      sourcemap: true,
+      logLevel: 'info'
+    }),
+    esbuild.build({
+      entryPoints: [path.join(rootDir, 'web/worker.js')],
+      bundle: true,
+      minify: true,
+      outfile: path.join(siteDir, 'worker.js'),
+      external: ['./woff2.js'],
+      platform: 'browser',
+      target: ['chrome111', 'firefox125', 'safari17'],
+      format: 'esm',
+      plugins: [workerSkipWawoff2Plugin],
+      sourcemap: true,
+      logLevel: 'info'
+    }),
+    esbuild.build({
+      entryPoints: [path.join(rootDir, 'web/woff2.js')],
+      bundle: true,
+      outfile: path.join(siteDir, 'woff2.js'),
+      platform: 'browser',
+      target: ['chrome111', 'firefox125', 'safari17'],
+      format: 'esm',
+      plugins: [wawoff2WorkerPlugin],
+      logLevel: 'info'
+    })
+  ]);
+
+  fs.copyFileSync(path.join(rootDir, 'web/index.html'), path.join(siteDir, 'index.html'));
+  fs.copyFileSync(path.join(rootDir, 'web/style.css'), path.join(siteDir, 'style.css'));
+  fs.copyFileSync(path.join(rootDir, 'web/og-image.png'), path.join(siteDir, 'og-image.png'));
+
+  const fontsDir = path.join(rootDir, 'fonts');
+  for (const file of fs.readdirSync(fontsDir)) {
+    if (file.endsWith('.ttf')) {
+      fs.copyFileSync(path.join(fontsDir, file), path.join(siteFontsDir, file));
+    }
+  }
+  fs.copyFileSync(
+    path.join(rootDir, 'test_fonts/Roboto-Regular.ttf'),
+    path.join(siteFontsDir, 'Roboto-Regular.ttf')
+  );
+  console.log('Static web app built to site/.');
+}
+
 async function build() {
   try {
     await esbuild.build({
@@ -194,8 +296,7 @@ async function build() {
       console.log('CORP_EXTENSION_KEY not set; skipping corporate extension generation.');
     }
 
-
-
+    await buildSite();
   } catch (error) {
     console.error('Build failed:', error);
     process.exit(1);

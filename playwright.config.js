@@ -1,3 +1,8 @@
+const fs = require('fs');
+const { chromium } = require('@playwright/test');
+
+const useSystemChrome = !fs.existsSync(chromium.executablePath()) && fs.existsSync('/usr/bin/google-chrome');
+
 module.exports = {
   testDir: './tests/e2e',
   workers: 1,
@@ -9,5 +14,6 @@ module.exports = {
   use: {
     headless: true,
     browserName: 'chromium',
+    ...(useSystemChrome ? { channel: 'chrome' } : {}),
   },
 };

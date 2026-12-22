@@ -9,14 +9,14 @@
   "scripts": {
     "build": "node tools/build.js",
     "build:extension": "node tools/build.js",
+    "pack:extension": "node tools/pack-extension.js",
     "test": "node --test tests/unit/*.test.js",
     "test:coverage": "node --test --experimental-test-coverage --test-coverage-exclude='tests/**' --test-coverage-exclude='third_party/**' tests/unit/*.test.js",
     "test:playwright": "pnpm run build && playwright test",
     "benchmark": "node tools/benchmark.js",
     "opentype:diff-upstream": "node tools/diff-opentype.js",
     "opentype:build-patched": "node tools/build-opentype.js --ref patched",
-    "opentype:build-upstream": "node tools/build-opentype.js --ref master",
-    "build:demo": "node tools/build.js && node tools/build-demo.js"
+    "opentype:build-upstream": "node tools/build-opentype.js --ref master"
   },
   "repository": {
     "type": "git",

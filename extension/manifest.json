@@ -2,7 +2,7 @@
   "manifest_version": 3,
   "name": "ThousandType",
   "version": "1.0.0",
-  "description": "Automatically patches web fonts to group long numbers with separators (spaces or underscores).",
+  "description": "Automatically patches web fonts to group long numbers with underscore separators.",
   "background": {
     "service_worker": "dist/background.js"
   },

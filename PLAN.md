@@ -124,7 +124,7 @@ This document tracks planned improvements, roadmap phases, and known bugs.
 ## Phase 8: Open-Source Release Prep
 - [x] Relicense as Apache-2.0 (`LICENSE`, `package.json`).
 - [x] Remove non-redistributable Google Sans test font; replace its STAT 0x7fffffff regression test with a synthetic STAT table injected into the OFL Roboto subset.
-- [ ] **Scrub `test_fonts/googlesans.woff2` from git history** before the repo goes public (e.g. `git filter-repo --path test_fonts/googlesans.woff2 --invert-paths`, or publish a squashed history).
+- [x] **Scrub `test_fonts/googlesans.woff2` from git history** before the repo goes public (`git filter-repo --path test_fonts/googlesans.woff2 --invert-paths`).
 - [x] Identify and document provenance of all committed fonts (`test_fonts/LICENSES.md`): `sub5.ttf` is byte-identical to opentype.js's OFL test font; `sample.otf` is an early (2011) Apache-2.0 Roboto CFF build.
 - [x] Rewrite README around a single audience (people who read long numbers in the browser *and* terminal), fix WOFF2 example (`recompress`), document options.
 - [x] Add `thousandtype` CLI (`bin/thousandtype.js`) for patching terminal/editor fonts; monospace fonts default to terminal mode.
@@ -133,6 +133,16 @@ This document tracks planned improvements, roadmap phases, and known bugs.
 - [ ] Verify the terminal compatibility list in README (iTerm2 w/ ligatures, kitty, WezTerm, Ghostty, VS Code) on real installs.
 - [ ] npm packaging: replace `link:` dependency on vendored opentype.js, add `exports`/`files`/types, publish.
 - [ ] Chrome Web Store listing (icons, privacy policy, permission justifications, per-site toggle).
+
+## Phase 9: Client-Side Web Studio & Extension Release Pipeline
+- [x] Fix `renameFontNames` to also suffix `nameID 3` (`uniqueID`) with `;TT` so patched fonts install side-by-side without OS duplicate-font warnings.
+- [x] Replace initial `demo/` prototype with a linearized editorial client-side web studio (`web/` → `site/` via `pnpm run build`) with split live `<textarea>` hero, 6 OFL monospace + 2 proportional presets, drag-and-drop custom `.ttf`/`.otf`/`.woff`/`.woff2` patching in a Web Worker, lazy-loaded decompress-only `wawoff2` (`site/woff2.js`), per-app terminal/editor setup tabs, and live Chrome Extension `Roboto` preview.
+- [x] Update GitHub Pages (`.github/workflows/pages.yml`) and CI (`.github/workflows/ci.yml`) workflows to build `site/` and verify extension packaging.
+- [x] Add extension packager (`tools/pack-extension.js`), zero-dep CWS API v2 publisher (`tools/publish-cws.js`), unit tests, and tag-triggered release + OIDC CWS publishing workflow (`.github/workflows/release-extension.yml`).
+- [x] Add Playwright E2E coverage (`tests/e2e/webapp.spec.js`) verifying hero comparison, HarfBuzz shaping of downloaded `.ttf`, proportional UI adaptation, custom uploads, icon-font rejection, and fetch-failure race recovery.
+- [x] Make `patchFont` idempotent so already-patched fonts (including `post` v3.0 fonts without glyph names) are returned untouched instead of double-patched by the extension or CLI.
+- [x] Fix desktop row-wrap layout shift on `#hero-copy-proof-btn` (grid-stacked idle/copied labels) and add full open-source Lineage band (Tristan Hume, sh1boot's two repos + post, Paul's two repos).
+- [x] Add paired 1200×630 Open Graph / Twitter social preview card (`web/og-image.png`) and matched sibling cross-link callout to ChromaType (and mirror on ChromaType pointing to `paulirish.github.io/thousandtype/`).
 
 ### Known bugs
 - [ ] **8-digit round numbers treated as dates**: the `YYYYMMDD` avoidance pattern (`[12]ddd[01]d[0-3]d`) also matches numbers like `10000000` / `12500000`, which are then left ungrouped. Needs month 01–12 / day 01–31 validation in `buildDateAvoidanceLookup`. Reproduced by a skipped test in `tests/unit/shaping.test.js`.

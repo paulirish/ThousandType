@@ -1,0 +1,776 @@
+<!doctype html>
+<html lang="en">
+  <head>
+    <meta charset="utf-8" />
+    <meta name="viewport" content="width=device-width, initial-scale=1.0" />
+    <meta name="color-scheme" content="light" />
+    <meta
+      name="description"
+      content="Zero-JS digit grouping baked straight into any font using OpenType GSUB/GPOS goodness. Copy-paste and Ctrl+F still get the raw digits."
+    />
+    <link rel="canonical" href="https://paulirish.github.io/thousandtype/" />
+    <meta property="og:type" content="website" />
+    <meta property="og:site_name" content="ThousandType" />
+    <meta property="og:title" content="ThousandType: digit grouping baked into the font" />
+    <meta
+      property="og:description"
+      content="Zero-JS digit grouping baked straight into any font using OpenType GSUB/GPOS. Copy-paste and Ctrl+F still get the raw digits."
+    />
+    <meta property="og:url" content="https://paulirish.github.io/thousandtype/" />
+    <meta property="og:image" content="https://paulirish.github.io/thousandtype/og-image.png" />
+    <meta property="og:image:width" content="1200" />
+    <meta property="og:image:height" content="630" />
+    <meta
+      property="og:image:alt"
+      content="ThousandType preview comparing ungrouped digits (1048576) with OpenType grouped digits (1_048_576) rendered in Fira Code TT"
+    />
+    <meta name="twitter:card" content="summary_large_image" />
+    <meta name="twitter:title" content="ThousandType: digit grouping baked into the font" />
+    <meta
+      name="twitter:description"
+      content="Zero-JS digit grouping baked straight into any font using OpenType GSUB/GPOS. Copy-paste still gets the raw digits."
+    />
+    <meta name="twitter:image" content="https://paulirish.github.io/thousandtype/og-image.png" />
+    <meta
+      name="twitter:image:alt"
+      content="ThousandType preview comparing ungrouped digits (1048576) with OpenType grouped digits (1_048_576) rendered in Fira Code TT"
+    />
+    <link
+      rel="icon"
+      href="data:image/svg+xml,%3Csvg xmlns='http://www.w3.org/2000/svg' viewBox='0 0 24 24'%3E%3Crect x='2' y='4' width='3.2' height='14' rx='1.5' fill='%23111318'/%3E%3Crect x='7' y='15.5' width='4' height='2.5' rx='1' fill='%230d9488'/%3E%3Crect x='12.8' y='4' width='3.2' height='14' rx='1.5' fill='%23111318'/%3E%3Crect x='18' y='4' width='3.2' height='14' rx='1.5' fill='%23111318'/%3E%3C/svg%3E"
+    />
+    <title>ThousandType: digit grouping baked into the font</title>
+    <link rel="stylesheet" href="./style.css" />
+  </head>
+  <body>
+    <header class="site-header">
+      <div class="container header-inner">
+        <a class="brand" href="#">
+          <span class="brand-mark" aria-hidden="true">
+            <span class="brand-digit"></span>
+            <span class="brand-sep"></span>
+            <span class="brand-digit"></span>
+            <span class="brand-digit"></span>
+            <span class="brand-digit"></span>
+          </span>
+          <span class="wordmark">ThousandType</span>
+        </a>
+        <nav class="site-nav" aria-label="Primary">
+          <a href="#patch">Patch a font</a>
+          <a href="#extension">Chrome extension</a>
+          <a href="#how-it-works">How it works</a>
+          <a href="#lineage">Lineage</a>
+          <a
+            href="https://github.com/paulirish/ThousandType"
+            target="_blank"
+            rel="noopener noreferrer"
+            >GitHub ↗</a
+          >
+        </nav>
+      </div>
+    </header>
+
+    <main class="container page-main">
+      <!-- Split Hero: Pitch + Actions on left; One large live editable textarea on right -->
+      <section class="hero" aria-labelledby="hero-heading">
+        <div class="hero-copy">
+          <h1 id="hero-heading" class="hero-title">Stop counting<br />digits.</h1>
+          <p class="hero-lede">
+            I stare at traces full of microsecond integers all day, plus big issue/CL numbers and
+            byte counts. ThousandType bakes digit grouping into the font
+            <span class="nowrap">(<span class="hero-inline-grouped">1048576</span>)</span> via
+            <a href="#how-it-works">OpenType shaping</a>, so copy-paste and Ctrl+F still get the
+            raw digits.
+          </p>
+          <p class="hero-lede hero-lede-sub">
+            I run it in my terminal, editor, and browser: patch a font once for your terminal or
+            editor, or let the Chrome extension patch web fonts dynamically on the fly (use either
+            or both).
+          </p>
+          <div class="hero-actions">
+            <a class="btn btn-primary" href="#extension">Chrome extension ↓</a>
+            <a class="btn btn-secondary" href="#patch">Patch a font ↓</a>
+          </div>
+        </div>
+
+        <div id="hero-demo" class="hero-demo" data-ready="false" data-grouped="true">
+          <div class="hero-specimen-frame">
+            <textarea
+              id="hero-editor"
+              class="hero-editor"
+              rows="4"
+              spellcheck="false"
+              autocomplete="off"
+              autocorrect="off"
+              autocapitalize="off"
+              aria-label="Interactive hero number grouping preview"
+            >1048576
+14829500000
+536870912
+2026  20260531  :8080</textarea>
+          </div>
+
+          <div class="hero-demo-bar">
+            <div class="hero-demo-meta">
+              <span class="demo-meta-hint">Edit <code>&lt;textarea&gt;</code></span>
+              <button
+                id="hero-copy-proof-btn"
+                type="button"
+                class="text-action-btn"
+                data-copied="false"
+                title="Copy the raw underlying digits to your clipboard"
+              >
+                <span class="copy-proof-idle"
+                  >Copy <span class="hero-inline-grouped">1048576</span></span
+                >
+                <span class="copy-proof-done" aria-hidden="true">Copied 1048576 ✓</span>
+              </button>
+            </div>
+
+            <div class="hero-font-switch" role="group" aria-label="Hero font comparison">
+              <span class="switch-label" aria-hidden="true">font:</span>
+              <div class="segmented">
+                <button
+                  id="hero-before-btn"
+                  type="button"
+                  class="seg-btn"
+                  aria-pressed="false"
+                >
+                  Fira Code
+                </button>
+                <button
+                  id="hero-after-btn"
+                  type="button"
+                  class="seg-btn"
+                  aria-pressed="true"
+                >
+                  Fira Code TT
+                </button>
+              </div>
+            </div>
+          </div>
+        </div>
+      </section>
+
+      <!-- Section 1: Unified 2-Pane Font Patcher -->
+      <section id="patch" class="band" aria-labelledby="heading-patch">
+        <div class="band-head">
+          <h2 id="heading-patch" class="band-title">Patch a font</h2>
+          <p class="band-sub">
+            For your terminal or editor: pick a coding font below, or drop in your own .ttf, .otf,
+            .woff, or .woff2.
+          </p>
+        </div>
+
+        <div id="studio-stage" class="patcher-frame" data-build-state="loading" data-kind="mono">
+          <div class="patcher-editor-pane">
+            <div class="pane-topbar">
+              <span class="pane-hint">
+                Psst.. type in this editable <code>&lt;textarea&gt;</code>! Copy-paste still gives
+                raw digits.
+              </span>
+              <div class="pane-topbar-actions">
+                <button id="reset-sample-btn" type="button" class="btn-ghost" hidden>Reset</button>
+                <div class="segmented" role="group" aria-label="Specimen grouping">
+                  <button
+                    id="specimen-before-btn"
+                    type="button"
+                    class="seg-btn"
+                    aria-pressed="false"
+                  >
+                    Before
+                  </button>
+                  <button
+                    id="specimen-after-btn"
+                    type="button"
+                    class="seg-btn"
+                    aria-pressed="true"
+                  >
+                    After
+                  </button>
+                </div>
+              </div>
+            </div>
+
+            <div id="specimen-shell" class="specimen-shell" data-kind="mono">
+              <textarea
+                id="editor"
+                class="specimen-editor"
+                spellcheck="false"
+                autocomplete="off"
+                autocorrect="off"
+                autocapitalize="off"
+                placeholder="Type any number…"
+                aria-label="Live patched font preview"
+              ></textarea>
+            </div>
+          </div>
+
+          <aside class="patcher-controls-pane" aria-label="Font patcher settings">
+            <div class="control-group">
+              <label for="font-select" class="control-label">Font</label>
+              <select id="font-select" class="font-select">
+                <optgroup label="Monospace (terminals &amp; editors)">
+                  <option value="fira-code" selected>Fira Code</option>
+                  <option value="inconsolata">Inconsolata</option>
+                  <option value="source-code-pro">Source Code Pro</option>
+                  <option value="jetbrains-mono">JetBrains Mono</option>
+                  <option value="ibm-plex-mono">IBM Plex Mono</option>
+                  <option value="roboto-mono">Roboto Mono</option>
+                </optgroup>
+                <optgroup label="Proportional">
+                  <option value="roboto">Roboto</option>
+                  <option value="noto-serif">Noto Serif</option>
+                </optgroup>
+              </select>
+            </div>
+
+            <div class="control-group">
+              <input
+                id="font-file-input"
+                type="file"
+                accept=".ttf,.otf,.woff,.woff2,font/ttf,font/otf,font/woff,font/woff2"
+                hidden
+              />
+              <button id="upload-font-btn" type="button" class="btn btn-secondary btn-block">
+                Pick your own font…
+              </button>
+            </div>
+
+            <div id="patcher-error" class="inline-alert" role="alert" hidden>
+              <p id="patcher-error-text" class="inline-alert-text"></p>
+              <button id="dismiss-error-btn" type="button" class="btn-link">Dismiss</button>
+            </div>
+
+            <div class="control-download">
+              <button id="download-btn" type="button" class="btn btn-primary btn-block" disabled>
+                Download Fira Code TT.ttf
+              </button>
+              <p id="stage-status" class="control-status" role="status" aria-live="polite">
+                Patching…
+              </p>
+              <p class="control-privacy">
+                100% clientside. Your font stays local.
+              </p>
+            </div>
+          </aside>
+        </div>
+      </section>
+
+      <!-- Section 2: Terminal & Editor Setup (2-Column Editorial Band) -->
+      <section id="install" class="band band-split" aria-labelledby="heading-install">
+        <div class="band-col-left">
+          <h2 id="heading-install" class="band-title">Using it in your terminal &amp; editor</h2>
+          <p id="install-intro-mono" class="band-prose">
+            Double-click <code id="install-filename">fira-code-tt.ttf</code> to install it (or drop
+            it in <code>~/.local/share/fonts</code> on Linux). It gets a <code>TT</code> suffix so
+            it lives safely alongside the original, then pick
+            <strong id="install-family-label">Fira Code TT</strong> in your settings.
+          </p>
+          <p id="install-intro-prop" class="band-prose" hidden></p>
+          <p class="band-prose band-prose-muted">
+            FYI: patching a whole folder of weights (Regular, Bold, Italic)? Use the
+            <a
+              href="https://github.com/paulirish/ThousandType#terminal--editor"
+              target="_blank"
+              rel="noopener noreferrer"
+              >CLI ↗</a
+            >
+            to batch-patch a glob in one shot.
+          </p>
+        </div>
+
+        <div class="band-col-right">
+          <div id="install-mono" class="install-tabs-wrap">
+            <div
+              id="app-tablist"
+              class="app-tablist"
+              focusgroup="tablist"
+              aria-label="Terminal and editor setup"
+            >
+              <button
+                id="tab-vscode"
+                type="button"
+                class="app-tab"
+                data-panel="panel-vscode"
+                aria-selected="true"
+                focusgroupstart
+              >
+                VS Code
+              </button>
+              <button
+                id="tab-ghostty"
+                type="button"
+                class="app-tab"
+                data-panel="panel-ghostty"
+                aria-selected="false"
+              >
+                Ghostty
+              </button>
+              <button
+                id="tab-iterm2"
+                type="button"
+                class="app-tab"
+                data-panel="panel-iterm2"
+                aria-selected="false"
+              >
+                iTerm2
+              </button>
+              <button
+                id="tab-kitty"
+                type="button"
+                class="app-tab"
+                data-panel="panel-kitty"
+                aria-selected="false"
+              >
+                Kitty
+              </button>
+              <button
+                id="tab-wezterm"
+                type="button"
+                class="app-tab"
+                data-panel="panel-wezterm"
+                aria-selected="false"
+              >
+                WezTerm
+              </button>
+            </div>
+
+            <div id="panel-vscode" class="app-panel" role="tabpanel" aria-labelledby="tab-vscode">
+              <div class="code-box">
+                <pre><code id="snippet-vscode"></code></pre>
+                <button
+                  type="button"
+                  class="btn-copy"
+                  data-copy-target="snippet-vscode"
+                  aria-label="Copy VS Code settings"
+                >
+                  Copy
+                </button>
+              </div>
+            </div>
+
+            <div
+              id="panel-ghostty"
+              class="app-panel"
+              role="tabpanel"
+              aria-labelledby="tab-ghostty"
+              hidden
+            >
+              <div class="code-box">
+                <pre><code id="snippet-ghostty"></code></pre>
+                <button
+                  type="button"
+                  class="btn-copy"
+                  data-copy-target="snippet-ghostty"
+                  aria-label="Copy Ghostty config"
+                >
+                  Copy
+                </button>
+              </div>
+            </div>
+
+            <div
+              id="panel-iterm2"
+              class="app-panel"
+              role="tabpanel"
+              aria-labelledby="tab-iterm2"
+              hidden
+            >
+              <p id="snippet-iterm2" class="iterm-note"></p>
+            </div>
+
+            <div
+              id="panel-kitty"
+              class="app-panel"
+              role="tabpanel"
+              aria-labelledby="tab-kitty"
+              hidden
+            >
+              <div class="code-box">
+                <pre><code id="snippet-kitty"></code></pre>
+                <button
+                  type="button"
+                  class="btn-copy"
+                  data-copy-target="snippet-kitty"
+                  aria-label="Copy Kitty config"
+                >
+                  Copy
+                </button>
+              </div>
+            </div>
+
+            <div
+              id="panel-wezterm"
+              class="app-panel"
+              role="tabpanel"
+              aria-labelledby="tab-wezterm"
+              hidden
+            >
+              <div class="code-box">
+                <pre><code id="snippet-wezterm"></code></pre>
+                <button
+                  type="button"
+                  class="btn-copy"
+                  data-copy-target="snippet-wezterm"
+                  aria-label="Copy WezTerm config"
+                >
+                  Copy
+                </button>
+              </div>
+            </div>
+          </div>
+
+          <div id="install-prop" class="prop-callout" hidden>
+            <p id="prop-install-note" class="band-prose"></p>
+          </div>
+        </div>
+      </section>
+
+      <!-- Section 3: Chrome Extension (2-Column Editorial Band) -->
+      <section id="extension" class="band band-split" aria-labelledby="heading-extension">
+        <div class="band-col-left">
+          <h2 id="heading-extension" class="band-title">Chrome extension</h2>
+          <p class="band-prose">
+            Patches web fonts on the fly as pages load (dashboards, BigQuery, Grafana, GitHub,
+            DevTools.. anywhere you're staring at huge numbers). It intercepts
+            <code>@font-face</code> stylesheets and <code>window.FontFace</code>, patches each font
+            in a background worker, and caches the result in IndexedDB. Your system fonts stay
+            untouched.
+          </p>
+          <p class="band-prose band-prose-muted">
+            Not on the Chrome Web Store yet, so for now you'll load it unpacked from GitHub:
+          </p>
+        </div>
+
+        <div class="band-col-right extension-col">
+          <ol class="step-list">
+            <li>
+              Clone and build:
+              <div class="code-box">
+                <pre><code id="ext-clone-cmd">git clone https://github.com/paulirish/ThousandType
+cd ThousandType &amp;&amp; pnpm install &amp;&amp; pnpm run build</code></pre>
+                <button
+                  type="button"
+                  class="btn-copy"
+                  data-copy-target="ext-clone-cmd"
+                  aria-label="Copy build commands"
+                >
+                  Copy
+                </button>
+              </div>
+            </li>
+            <li>Open <code>chrome://extensions</code> and flip on <strong>Developer mode</strong>.</li>
+            <li>Click <strong>Load unpacked</strong> and pick the <code>extension/</code> folder.</li>
+          </ol>
+
+          <div id="ext-preview" class="ext-preview" data-grouped="true">
+            <div class="ext-preview-head">
+              <span class="ext-preview-title">Live web preview (Roboto)</span>
+              <div class="segmented" role="group" aria-label="Web preview grouping">
+                <button
+                  id="ext-before-btn"
+                  type="button"
+                  class="seg-btn"
+                  aria-pressed="false"
+                >
+                  Before
+                </button>
+                <button
+                  id="ext-after-btn"
+                  type="button"
+                  class="seg-btn"
+                  aria-pressed="true"
+                >
+                  After
+                </button>
+              </div>
+            </div>
+            <dl class="ext-metrics">
+              <div class="ext-metric">
+                <dt>Monthly Active Users</dt>
+                <dd>2840192</dd>
+              </div>
+              <div class="ext-metric">
+                <dt>Requests Served</dt>
+                <dd>14829500000</dd>
+              </div>
+              <div class="ext-metric">
+                <dt>Quarterly Revenue</dt>
+                <dd>$4892000</dd>
+              </div>
+              <div class="ext-metric">
+                <dt>Snapshot</dt>
+                <dd>20260531 · Q4 2026</dd>
+              </div>
+            </dl>
+          </div>
+        </div>
+      </section>
+
+      <!-- Section 4: How It Works & Limitations (Open Editorial Prose) -->
+      <section id="how-it-works" class="band band-split" aria-labelledby="heading-how">
+        <div class="band-col-left">
+          <h2 id="heading-how" class="band-title">How it works</h2>
+          <p class="band-prose band-prose-muted">
+            Just OpenType substitution tables running inside the text shaper (no DOM hacks, no text
+            rewriting, no executable code in the font).
+          </p>
+          <p class="band-prose band-prose-muted">
+            Unicode/CLDR and ICU call this <strong>digit grouping</strong> with a
+            <strong>grouping separator</strong>. Skipping 4-digit numbers and starting at 5 is
+            CLDR's <code>minimumGroupingDigits=2</code> (<code>Intl.NumberFormat</code>'s
+            <code>useGrouping: "min2"</code>).
+          </p>
+        </div>
+
+        <div class="band-col-right prose-stack">
+          <article class="prose-item">
+            <h3>Counting backwards in GSUB</h3>
+            <p>
+              <a
+                href="https://github.com/paulirish/ThousandType/blob/main/src/grouping-rules.js"
+                target="_blank"
+                rel="noopener noreferrer"
+                >Declarative rules</a
+              >
+              compile via
+              <a
+                href="https://github.com/paulirish/ThousandType/blob/main/src/ot-layout.js"
+                target="_blank"
+                rel="noopener noreferrer"
+                >our GSUB/GPOS writer</a
+              >
+              into reverse-chaining lookups under <code>calt</code>: 1) expand each digit to
+              <code>digit + marker</code>, 2) neutralize 4-digit runs and <code>YYYYMMDD</code>
+              dates, 3) walk right-to-left turning every 3rd marker into a zero-width
+              <code>_</code>, and 4) collapse leftover markers. For TrueType fonts,
+              <a
+                href="https://github.com/paulirish/ThousandType/blob/main/src/digitgrouper.js"
+                target="_blank"
+                rel="noopener noreferrer"
+                >binary patching</a
+              >
+              splices straight into the original file so hinting, metrics, and variable axes
+              (<code>gvar</code>) stay intact (+7 to 10 KB, ~25–90ms), and every output passes
+              browser OTS (OpenType Sanitizer).
+            </p>
+          </article>
+
+          <article class="prose-item">
+            <h3>Keeping terminal columns aligned</h3>
+            <p>
+              Why not just use GPOS shifts everywhere? Most terminals ignore GPOS (or put the cursor
+              in the wrong spot when glyphs move). For monospace fonts, terminal mode appends 80
+              tiny pre-shifted composite glyphs pointing back to the original digit outlines and
+              swaps them in GSUB, so every cell keeps its exact advance width and cursor math never
+              drifts.
+            </p>
+          </article>
+
+          <article class="prose-item">
+            <h3>What gets grouped</h3>
+            <p>
+              The <strong>Rendered</strong> column below has the exact same raw characters as
+              <strong>Input</strong>, shaped live with Fira Code TT:
+            </p>
+            <div class="rules-table-wrap">
+              <table class="rules-table">
+                <thead>
+                  <tr>
+                    <th scope="col">Input</th>
+                    <th scope="col">Rendered</th>
+                    <th scope="col">Rule</th>
+                  </tr>
+                </thead>
+                <tbody>
+                  <tr>
+                    <td class="rules-raw">1048576</td>
+                    <td class="rules-live">1048576</td>
+                    <td>5+ digits grouped by 3 from the right</td>
+                  </tr>
+                  <tr>
+                    <td class="rules-raw">1250000.75</td>
+                    <td class="rules-live">1250000.75</td>
+                    <td>Fractional digits stay ungrouped</td>
+                  </tr>
+                  <tr>
+                    <td class="rules-raw">2026 8080</td>
+                    <td class="rules-live">2026 8080</td>
+                    <td>4-digit numbers skipped (<code>min2</code>)</td>
+                  </tr>
+                  <tr>
+                    <td class="rules-raw">20260531</td>
+                    <td class="rules-live">20260531</td>
+                    <td><code>YYYYMMDD</code> date stamps skipped</td>
+                  </tr>
+                  <tr>
+                    <td class="rules-raw">a =&gt; b &amp;&amp; x !== y</td>
+                    <td class="rules-live">a =&gt; b &amp;&amp; x !== y</td>
+                    <td>Existing coding ligatures preserved</td>
+                  </tr>
+                </tbody>
+              </table>
+            </div>
+          </article>
+
+          <article class="prose-item">
+            <h3>Rough edges</h3>
+            <p>
+              Apps need OpenType contextual alternates (<code>calt</code>) turned on, which VS Code
+              and iTerm2 call "ligatures" (non-shaping terminals like Alacritty won't group at all).
+              OpenType shapes one visual line at a time, so soft-wrapped numbers reset at line
+              breaks. TrueType Collections (.ttc) need unpacking to a single .ttf or .otf first, and
+              CFF/OTF fonts re-serialize through <code>opentype.js</code> instead of the binary TTF
+              patcher. Also.. 8-digit numbers starting with 1 or 2 (like 10000000) currently trip
+              the date heuristic and stay ungrouped (on the fix list :). And check Reserved Font
+              Names (OFL) or commercial EULAs before redistributing patched fonts.
+            </p>
+          </article>
+        </div>
+      </section>
+      <!-- Section 5: Lineage -->
+      <section id="lineage" class="band band-split" aria-labelledby="heading-lineage">
+        <div class="band-col-left">
+          <h2 id="heading-lineage" class="band-title">Lineage</h2>
+          <p class="band-prose">
+            Font-based digit grouping has been passed down across a few open-source projects since
+            2019 (each one fixing whatever annoyed the next author :).
+          </p>
+        </div>
+
+        <div class="band-col-right">
+          <ul class="lineage-list">
+            <li>
+              <strong>Tristan Hume (2019).</strong> Kicked the whole thing off with
+              <a
+                href="https://github.com/trishume/numderline"
+                target="_blank"
+                rel="noopener noreferrer"
+                >Numderline</a
+              >
+              (MIT) and his Jane Street post,
+              <a
+                href="https://blog.janestreet.com/commas-in-big-numbers-everywhere/"
+                target="_blank"
+                rel="noopener noreferrer"
+                >Commas in big numbers everywhere: An OpenType adventure</a
+              >, showing that OpenType's reverse-chaining substitution (<code>reversesub</code>,
+              originally for Arabic calligraphy) can count digits backwards from the right.
+            </li>
+            <li>
+              <strong>sh1boot (2020–2024).</strong> First forked Numderline into
+              <a
+                href="https://github.com/sh1boot/numderline"
+                target="_blank"
+                rel="noopener noreferrer"
+                >sh1boot/numderline</a
+              >
+              (aka Numderspace, MIT) to add thin spaces and other separators, then started fresh
+              with
+              <a
+                href="https://github.com/sh1boot/digitgrouper"
+                target="_blank"
+                rel="noopener noreferrer"
+                >sh1boot/digitgrouper</a
+              >
+              (BSD-2-Clause) using FontForge rule generation, GPOS shifting, and
+              <code>--terminal</code> mode, written up in
+              <a
+                href="https://www.xn--tkuka-m3a3v.dev/thousand-separators-in-font/"
+                target="_blank"
+                rel="noopener noreferrer"
+                >Font-based digit grouping</a
+              >.
+            </li>
+            <li>
+              <strong>Paul Irish (2024–2026).</strong> Forked sh1boot's v1 into
+              <a
+                href="https://github.com/paulirish/numderscore"
+                target="_blank"
+                rel="noopener noreferrer"
+                >numderscore</a
+              >
+              (MIT) for underscore separators (<code>dgun</code>) and an early browser extension
+              prototype, then ported digitgrouper's OpenType design to pure JS + Wasm in
+              <a
+                href="https://github.com/paulirish/ThousandType"
+                target="_blank"
+                rel="noopener noreferrer"
+                >ThousandType</a
+              >
+              (Apache-2.0) so fonts patch live in a Chrome extension or right here in the browser
+              with no Python or FontForge.
+            </li>
+          </ul>
+        </div>
+      </section>
+      <!-- Companion Project Callout -->
+      <aside class="band sibling-band" aria-labelledby="heading-sibling">
+        <a
+          class="sibling-card"
+          href="https://paulirish.github.io/chromatype/"
+          target="_blank"
+          rel="noopener noreferrer"
+        >
+          <div class="sibling-copy">
+            <span class="sibling-eyebrow">Another project of mine</span>
+            <h2 id="heading-sibling" class="sibling-title">
+              <span class="sibling-mark-ct" aria-hidden="true">
+                <span class="ct-bar ct-kw"></span>
+                <span class="ct-bar ct-str"></span>
+                <span class="ct-bar ct-fn"></span>
+              </span>
+              <span>ChromaType</span>
+              <span class="sibling-arrow" aria-hidden="true">↗</span>
+            </h2>
+            <p class="sibling-desc">
+              Syntax highlighting baked into any monospace font (7 languages, no JS or
+              <code>&lt;span&gt;</code>s needed).
+            </p>
+          </div>
+          <div class="sibling-preview" aria-hidden="true">
+            <div class="ct-line"><span class="ct-c-kw">const</span> <span class="ct-c-plain">url</span> <span class="ct-c-op">=</span> <span class="ct-c-str">"https://api.dev"</span><span class="ct-c-op">;</span></div>
+            <div class="ct-line"><span class="ct-c-kw">return</span> <span class="ct-c-kw">await</span> <span class="ct-c-fn">fetch</span><span class="ct-c-op">(</span><span class="ct-c-plain">url</span><span class="ct-c-op">)</span> <span class="ct-c-kw">as</span> <span class="ct-c-ty">Response</span><span class="ct-c-op">;</span></div>
+          </div>
+        </a>
+      </aside>
+    </main>
+
+    <footer class="site-footer">
+      <div class="container footer-inner">
+        <p>Made with ❤️ and 🤖 (lol) by Paul · Apache-2.0</p>
+        <div class="footer-links">
+          <a
+            href="https://paulirish.github.io/chromatype/"
+            target="_blank"
+            rel="noopener noreferrer"
+            >ChromaType ↗</a
+          >
+          <a
+            href="https://github.com/paulirish/ThousandType/blob/main/test_fonts/LICENSES.md"
+            target="_blank"
+            rel="noopener noreferrer"
+            >Font licenses ↗</a
+          >
+          <a
+            href="https://github.com/paulirish/ThousandType"
+            target="_blank"
+            rel="noopener noreferrer"
+            >GitHub ↗</a
+          >
+        </div>
+      </div>
+    </footer>
+
+    <div id="drag-overlay" class="drag-overlay" hidden aria-hidden="true">
+      <div class="drag-overlay-box">
+        <div class="drag-overlay-icon">↑</div>
+        <div class="drag-overlay-title">Drop a font (.ttf, .otf, .woff, .woff2)</div>
+        <div class="drag-overlay-sub">100% clientside. Nothing gets uploaded.</div>
+      </div>
+    </div>
+
+    <script type="module" src="./app.js"></script>
+  </body>
+</html>
