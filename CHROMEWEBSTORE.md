@@ -33,7 +33,7 @@ PERMISSIONS
 
 SUPPORT
 Found a bug or have feedback? Open an issue at https://github.com/paulirish/ThousandType/issues
-Source code and live font studio: https://paulirish.github.io/thousandtype/
+Source code and live font studio: https://paulirish.github.io/ThousandType/
 
 Version 1.0.2 — Initial Chrome Web Store release
 
@@ -95,7 +95,7 @@ English
 ## Privacy Policy
 
 **Privacy Policy URL** [REQUIRED because of `*://*/*` host permission]
-https://paulirish.github.io/thousandtype/privacy.html
+https://paulirish.github.io/ThousandType/privacy.html
 
 *(Source: `web/privacy.html`, copied to `site/privacy.html` by `pnpm run build` and deployed via GitHub Pages on push to `main`.)*
 
@@ -117,7 +117,7 @@ Paul Irish
 https://github.com/paulirish/ThousandType/issues
 
 **Homepage URL** [RECOMMENDED]
-https://paulirish.github.io/thousandtype/
+https://paulirish.github.io/ThousandType/
 
 ## Version History
 
