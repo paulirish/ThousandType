@@ -172,3 +172,38 @@ test('Patched font defines zero-width thsp.ignore_capture glyph', () => {
     assert.ok(ignoreGlyph);
     assert.equal(ignoreGlyph.advanceWidth, 0);
 });
+
+test('patchFont is idempotent and skips already-patched fonts (post v2, post v3, CFF, and terminal monospace)', async (t) => {
+    await t.test('post v2.0 TTF (Roboto-Regular.ttf)', () => {
+        const raw = readFontBuffer('test_fonts/Roboto-Regular.ttf');
+        const once = DigitGrouper.patchFont(raw, { renameSuffix: 'TT' });
+        const twice = DigitGrouper.patchFont(once, { renameSuffix: 'TT' });
+        assert.equal(twice, once, 'second patch should return the exact input buffer untouched');
+    });
+
+    await t.test('monospace terminal TTF (FiraCode-Variable.ttf) does not stack GPOS or double-rename', () => {
+        const raw = readFontBuffer('fonts/FiraCode-Variable.ttf');
+        const once = DigitGrouper.patchFont(raw, {
+            terminal: true,
+            renameSuffix: 'TT',
+            features: { space: null, underscore: 'calt' }
+        });
+        const twice = DigitGrouper.patchFont(once, { renameSuffix: 'TT' });
+        assert.equal(twice, once);
+        assert.equal(opentype.parse(twice).names.windows.preferredFamily.en, 'Fira Code TT');
+    });
+
+    await t.test('post v3.0 TTF without glyph names (roboto-subset.woff2)', async () => {
+        const raw = readFontBuffer('test_fonts/roboto-subset.woff2');
+        const once = await DigitGrouper.patchFontAsync(raw, { renameSuffix: 'TT' });
+        const twice = await DigitGrouper.patchFontAsync(once, { renameSuffix: 'TT' });
+        assert.equal(twice, once, 'post v3.0 font without glyph names must still be detected via GSUB');
+    });
+
+    await t.test('CFF OTF (sample.otf)', () => {
+        const raw = readFontBuffer('test_fonts/sample.otf');
+        const once = DigitGrouper.patchFont(raw, { renameSuffix: 'TT' });
+        const twice = DigitGrouper.patchFont(once, { renameSuffix: 'TT' });
+        assert.equal(twice, once);
+    });
+});

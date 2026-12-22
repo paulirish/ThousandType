@@ -342,10 +342,10 @@ test('rebuildGlyfAndLoca falls back cleanly when loca format 0 offsets overflow'
 test('rebuildPostTable guards against truncated and out-of-bounds post tables', async (t) => {
     const raw = readFontBuffer('test_fonts/sub5.ttf');
     const originalParse = opentype.parse;
-    const validFont = originalParse(raw);
     t.after(() => { opentype.parse = originalParse; });
 
     await t.test('post data < 32 bytes falls back safely', () => {
+        const validFont = originalParse(raw);
         const corrupted = replaceTables(raw, { post: new Uint8Array(10) });
         opentype.parse = (buf) => (buf === corrupted ? validFont : originalParse(buf));
         const patched = DigitGrouper.patchFont(corrupted);
@@ -354,6 +354,7 @@ test('rebuildPostTable guards against truncated and out-of-bounds post tables', 
     });
 
     await t.test('post v2.0 with out-of-bounds numberOfGlyphs falls back safely', () => {
+        const validFont = originalParse(raw);
         const badPost = new Uint8Array(36);
         const view = new DataView(badPost.buffer);
         view.setUint32(0, 0x00020000);
@@ -374,6 +375,7 @@ test('renameSuffix renames family, preferredFamily, fullName, and postScriptName
         const origFamily = orig.names[platform].fontFamily.en;
         const origFull = orig.names[platform].fullName.en;
         const origPS = orig.names[platform].postScriptName.en;
+        const origUID = orig.names[platform].uniqueID.en;
 
         const patched = DigitGrouper.patchFont(raw, { renameSuffix: 'TT' });
         const patchedFont = opentype.parse(patched);
@@ -384,6 +386,7 @@ test('renameSuffix renames family, preferredFamily, fullName, and postScriptName
         const parts = origPS.split('-');
         parts[0] += '-TT';
         assert.equal(names.postScriptName.en, parts.join('-'));
+        assert.equal(names.uniqueID.en, origUID + ';TT');
     });
 
     await t.test('preferredFamily on sub5.ttf', () => {

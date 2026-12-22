@@ -83,6 +83,11 @@ function renameFontNames(names, suffix) {
                 table.preferredFamily[lang] = table.preferredFamily[lang].trim() + ' ' + suffix;
             }
         }
+        if (table.uniqueID) {
+            for (const lang in table.uniqueID) {
+                table.uniqueID[lang] = table.uniqueID[lang].trim() + ';' + suffix.trim();
+            }
+        }
         if (table.postScriptName) {
             for (const lang in table.postScriptName) {
                 const orig = table.postScriptName[lang].trim();
@@ -779,6 +784,66 @@ function measureAndLog(name, startMark, endMark) {
     } catch (e) {}
 }
 
+function coverageIndexOf(coverage, gid) {
+    if (!coverage) return -1;
+    if (coverage.format === 1 && Array.isArray(coverage.glyphs)) {
+        return coverage.glyphs.indexOf(gid);
+    }
+    if (coverage.format === 2 && Array.isArray(coverage.ranges)) {
+        for (const range of coverage.ranges) {
+            if (gid >= range.start && gid <= range.end) {
+                return range.index + (gid - range.start);
+            }
+        }
+    }
+    return -1;
+}
+
+function isAlreadyPatched(font, digitGids) {
+    if (font.glyphNames && Array.isArray(font.glyphNames.names) && font.glyphNames.names.includes(Rules.GLYPH_CAPTURE)) {
+        return true;
+    }
+
+    const lookups = font.tables && font.tables.gsub && font.tables.gsub.lookups;
+    if (!lookups || digitGids.length === 0) return false;
+
+    const captureMarkers = new Set();
+    for (const lookup of lookups) {
+        if (lookup.lookupType !== 2 || !Array.isArray(lookup.subtables)) continue;
+        for (const sub of lookup.subtables) {
+            if (!Array.isArray(sub.sequences)) continue;
+            let sharedMarker = null;
+            let matchedAll = true;
+            for (const gid of digitGids) {
+                const covIdx = coverageIndexOf(sub.coverage, gid);
+                const seq = covIdx >= 0 ? sub.sequences[covIdx] : null;
+                if (!seq || seq.length !== 2 || seq[0] !== gid || seq[1] === gid) {
+                    matchedAll = false;
+                    break;
+                }
+                if (sharedMarker === null) sharedMarker = seq[1];
+                else if (seq[1] !== sharedMarker) {
+                    matchedAll = false;
+                    break;
+                }
+            }
+            if (matchedAll && sharedMarker !== null) captureMarkers.add(sharedMarker);
+        }
+    }
+
+    if (captureMarkers.size === 0) return false;
+
+    for (const lookup of lookups) {
+        if (lookup.lookupType !== 8 || !Array.isArray(lookup.subtables)) continue;
+        for (const sub of lookup.subtables) {
+            for (const markerGid of captureMarkers) {
+                if (coverageIndexOf(sub.coverage, markerGid) >= 0) return true;
+            }
+        }
+    }
+    return false;
+}
+
 function patchFont(arrayBuffer, options = {}) {
     if (!opentype) throw new Error('opentype.js is required');
 
@@ -800,15 +865,20 @@ function patchFont(arrayBuffer, options = {}) {
         return arrayBuffer;
     }
 
-    let hasDigits = false;
+    const digitGids = [];
     for (let idx = 0; idx <= 9; idx++) {
-        if (font.charToGlyphIndex(String(idx)) !== 0) {
-            hasDigits = true;
-            break;
+        const gid = font.charToGlyphIndex(String(idx));
+        if (gid !== 0 && !digitGids.includes(gid)) {
+            digitGids.push(gid);
         }
     }
-    if (!hasDigits) {
+    if (digitGids.length === 0) {
         console.log('ThousandType: Skipping font patching because it contains no digit glyphs.');
+        return arrayBuffer;
+    }
+
+    if (isAlreadyPatched(font, digitGids)) {
+        console.log(`ThousandType: Skipping already-patched font: ${familyName || postScriptName}`);
         return arrayBuffer;
     }
 

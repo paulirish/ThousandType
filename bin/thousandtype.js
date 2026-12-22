@@ -143,7 +143,7 @@ async function main(argv) {
         try {
             const res = await patchOne(inputPath, opts, DigitGrouper, opentype);
             if (res.skipped) {
-                process.stdout.write(`skip  ${inputPath} (icon font or no digits)\n`);
+                process.stdout.write(`skip  ${inputPath} (icon font, no digits, or already patched)\n`);
             } else {
                 const mode = res.terminal ? 'terminal mode' : 'standard mode';
                 process.stdout.write(`ok    ${inputPath} -> ${res.outPath} (${mode})\n`);
