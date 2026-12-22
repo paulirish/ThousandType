@@ -1,6 +1,6 @@
 {
   "name": "@paulirish/thousandtype",
-  "version": "1.0.0",
+  "version": "1.0.1",
   "description": "Make long numbers readable: fonts that visually group digits (1234567 → 1_234_567) without changing the text.",
   "main": "dist/index.js",
   "exports": {
