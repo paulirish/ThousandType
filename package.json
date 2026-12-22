@@ -1,11 +1,18 @@
 {
-  "name": "thousandtype",
+  "name": "@paulirish/thousandtype",
   "version": "1.0.0",
   "description": "Make long numbers readable: fonts that visually group digits (1234567 → 1_234_567) without changing the text.",
-  "main": "src/digitgrouper.js",
-  "bin": {
-    "thousandtype": "bin/thousandtype.js"
+  "main": "dist/index.js",
+  "exports": {
+    ".": "./dist/index.js"
   },
+  "bin": {
+    "thousandtype": "./dist/cli.js"
+  },
+  "files": [
+    "dist/index.js",
+    "dist/cli.js"
+  ],
   "scripts": {
     "build": "node tools/build.js",
     "build:extension": "node tools/build.js",
@@ -42,13 +49,13 @@
   },
   "homepage": "https://github.com/paulirish/ThousandType#readme",
   "dependencies": {
-    "opentype.js": "link:./third_party/opentype.js",
     "wawoff2": "^2.0.1"
   },
   "devDependencies": {
     "@playwright/test": "^1.60.0",
     "esbuild": "^0.28.0",
-    "harfbuzzjs": "^1.6.4"
+    "harfbuzzjs": "^1.6.4",
+    "opentype.js": "link:./third_party/opentype.js"
   },
   "engines": {
     "node": ">=22"

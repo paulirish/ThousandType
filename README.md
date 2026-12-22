@@ -88,10 +88,7 @@ Terminals render with the fonts installed on your machine, so you patch the font
 install the result:
 
 ```bash
-git clone https://github.com/paulirish/ThousandType && cd ThousandType
-pnpm install
-
-node bin/thousandtype.js ~/Downloads/JetBrainsMono-*.ttf -o patched/
+npx @paulirish/thousandtype ~/Downloads/JetBrainsMono-*.ttf -o patched/
 # ok  JetBrainsMono-Regular.ttf -> patched/JetBrainsMono-Regular-TT.ttf (terminal mode)
 # ...
 ```
@@ -131,11 +128,13 @@ aligned.
 
 ## Library
 
-Not on npm yet. For now, use it from a clone.
+```bash
+npm install @paulirish/thousandtype
+```
 
 ```js
 const fs = require('node:fs');
-const { patchFont, patchFontAsync } = require('./src/digitgrouper.js');
+const { patchFont, patchFontAsync } = require('@paulirish/thousandtype');
 
 // TTF / OTF / WOFF: synchronous
 const ttf = fs.readFileSync('Font.ttf');

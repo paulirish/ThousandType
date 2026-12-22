@@ -8,9 +8,6 @@ importers:
 
   .:
     dependencies:
-      opentype.js:
-        specifier: link:./third_party/opentype.js
-        version: link:third_party/opentype.js
       wawoff2:
         specifier: ^2.0.1
         version: 2.0.1
@@ -24,6 +21,9 @@ importers:
       harfbuzzjs:
         specifier: ^1.6.4
         version: 1.6.4
+      opentype.js:
+        specifier: link:./third_party/opentype.js
+        version: link:third_party/opentype.js
 
 packages:
 

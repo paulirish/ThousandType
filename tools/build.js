@@ -134,6 +134,29 @@ async function build() {
     });
 
     await esbuild.build({
+      entryPoints: [path.resolve(__dirname, '../src/digitgrouper.js')],
+      bundle: true,
+      external: ['wawoff2'],
+      outfile: path.resolve(__dirname, '../dist/index.js'),
+      platform: 'node',
+      target: ['node22'],
+      format: 'cjs',
+      logLevel: 'info'
+    });
+
+    await esbuild.build({
+      entryPoints: [path.resolve(__dirname, '../bin/thousandtype.js')],
+      bundle: true,
+      external: ['wawoff2'],
+      outfile: path.resolve(__dirname, '../dist/cli.js'),
+      platform: 'node',
+      target: ['node22'],
+      format: 'cjs',
+      logLevel: 'info'
+    });
+    fs.chmodSync(path.resolve(__dirname, '../dist/cli.js'), 0o755);
+
+    await esbuild.build({
       entryPoints: [
         path.resolve(__dirname, '../extension/src/background.js'),
         path.resolve(__dirname, '../extension/src/content.js'),
